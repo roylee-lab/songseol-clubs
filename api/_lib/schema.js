@@ -108,4 +108,36 @@ create table if not exists email_codes (
 );
 create index if not exists email_codes_lookup on email_codes (purpose, code_hash);
 create index if not exists email_codes_recent on email_codes (lower(email), created_at);
+
+-- 인증 전 이메일은 겹쳐도 되고, 인증된 이메일만 계정마다 달라야 함
+drop index if exists users_email_unique;
+create unique index if not exists users_email_verified_unique on users (lower(email)) where email_verified_at is not null;
+
+-- 지원자 안내 (면접 일정 등). 지원한 학생에게만 보임
+alter table clubs add column if not exists applicant_note text not null default '';
+
+-- 공지사항
+create table if not exists notices (
+  id serial primary key,
+  title text not null,
+  body text not null default '',
+  pinned boolean not null default false,
+  author_id int references users(id) on delete set null,
+  author_name text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 변경 기록 (누가 언제 무엇을 바꿨는지)
+create table if not exists activity_log (
+  id serial primary key,
+  actor_id int references users(id) on delete set null,
+  actor_name text not null default '',
+  actor_role text not null default '',
+  club_id int references clubs(id) on delete set null,
+  action text not null,
+  detail text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists activity_log_time on activity_log (created_at desc);
 `;

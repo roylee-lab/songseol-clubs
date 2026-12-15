@@ -22,7 +22,7 @@ export async function loadSecret(sql) {
 }
 
 function secretKey() {
-  if (!cachedKey) fail(500, '서버 준비 중이에요. 잠시 후 다시 시도해 주세요.');
+  if (!cachedKey) fail(500, '서버 준비 중입니다. 잠시 후 다시 시도해 주세요.');
   return cachedKey;
 }
 

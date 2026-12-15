@@ -1,5 +1,6 @@
 import { Navigate, useParams } from 'react-router-dom';
 import { useApp } from '../store.jsx';
+import { Emblem } from '../components/ui.jsx';
 import ClubManager from './ClubManager.jsx';
 
 export default function Manage() {
@@ -13,7 +14,9 @@ export default function Manage() {
   if (!me.club_id) {
     return (
       <div className="wrap narrow">
-        <div className="page-title"><h1>담당 동아리가 없어요</h1><p>이 계정에는 관리할 동아리가 지정되지 않았어요. 총무부에 문의해 주세요.</p></div>
+        <div className="panel" style={{ marginTop: 30 }}>
+          <div className="empty"><Emblem />담당 동아리가 지정되지 않은 계정입니다. 총무부에 문의하세요.</div>
+        </div>
       </div>
     );
   }

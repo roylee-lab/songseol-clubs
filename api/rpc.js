@@ -8,8 +8,9 @@ import { publicActions } from './_lib/actions-public.js';
 import { clubActions } from './_lib/actions-club.js';
 import { adminActions } from './_lib/actions-admin.js';
 import { emailActions } from './_lib/actions-email.js';
+import { boardActions } from './_lib/actions-board.js';
 
-const actions = { ...publicActions, ...clubActions, ...adminActions, ...emailActions };
+const actions = { ...publicActions, ...clubActions, ...adminActions, ...emailActions, ...boardActions };
 
 export default async function handler(req, res) {
   try {
@@ -28,6 +29,6 @@ export default async function handler(req, res) {
     if (e instanceof HttpError) return sendJson(res, e.status, { error: e.message });
     if (e instanceof SyntaxError) return sendJson(res, 400, { error: '요청 형식이 올바르지 않습니다.' });
     console.error(e);
-    sendJson(res, 500, { error: '서버 오류가 발생했어요. 잠시 후 다시 시도해 주세요.' });
+    sendJson(res, 500, { error: '서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' });
   }
 }

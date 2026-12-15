@@ -6,6 +6,7 @@ import {
 } from './auth.js';
 import { text, studentNo } from './validate.js';
 import { mailConfig } from './mailer.js';
+import { latestNotices } from './actions-board.js';
 
 // ───────── 공통 조회 ─────────
 export async function getSettings(sql, { includeSecret = false } = {}) {
@@ -41,7 +42,8 @@ export const publicUser = (u) =>
   u && {
     id: u.id, username: u.username, name: u.name, student_no: u.student_no, role: u.role,
     club_id: u.club_id, club_name: u.club_name, must_change_password: u.must_change_password,
-    email: u.email_verified_at ? u.email : null,
+    email: u.email || null,
+    email_verified: !!u.email_verified_at,
   };
 
 let DUMMY_HASH = null;
@@ -50,14 +52,16 @@ const dummyHash = () => (DUMMY_HASH ||= bcrypt.hashSync('not-a-real-password', 1
 export const publicActions = {
   // 첫 화면에 필요한 모든 정보를 한 번에
   async bootstrap(_, { sql, user }) {
-    const [settings, clubs, [{ admins }]] = await Promise.all([
+    const [settings, clubs, [{ admins }], notices] = await Promise.all([
       getSettings(sql),
       listClubs(sql),
       sql`select count(*)::int as admins from users where role = 'admin'`,
+      latestNotices(sql, 4),
     ]);
     return {
       settings: { ...settings, mail_enabled: mailConfig().configured },
       clubs,
+      notices,
       me: publicUser(user),
       needsSetup: admins === 0,
       setupKeyRequired: admins === 0 && !!process.env.SETUP_KEY,
@@ -72,7 +76,7 @@ export const publicActions = {
     const [{ n }] = await sql`select count(*)::int as n from users where role = 'admin'`;
     if (n > 0) fail(409, '이미 관리자 계정이 있습니다. 로그인해 주세요.');
     const username = text(p.username, { max: 30, required: true, label: '아이디' });
-    if (!/^[A-Za-z0-9_.-]{3,30}$/.test(username)) fail(400, '아이디는 영문/숫자 3~30자로 해 주세요.');
+    if (!/^[A-Za-z0-9_.-]{3,30}$/.test(username)) fail(400, '아이디는 영문·숫자 3~30자로 입력해 주세요.');
     const name = text(p.name, { max: 20, required: true, label: '이름' });
     validatePassword(p.password);
     const [u] = await sql`
@@ -92,7 +96,7 @@ export const publicActions = {
       fail(401, '아이디(학번) 또는 비밀번호가 올바르지 않습니다.');
     }
     if (u.locked_until && new Date(u.locked_until) > new Date()) {
-      fail(429, '로그인 실패가 많아 10분간 잠겼어요. 잠시 후 다시 시도해 주세요.');
+      fail(429, '로그인에 여러 번 실패해 10분간 잠겼습니다. 잠시 후 다시 시도해 주세요.');
     }
     if (!(await checkPassword(password, u.password_hash))) {
       await sql`
@@ -114,16 +118,18 @@ export const publicActions = {
 
   async 'auth.signup'(p, { sql, req, res }) {
     const s = await getSettings(sql, { includeSecret: true });
-    if (!s.signup_open) fail(403, '지금은 회원가입을 받지 않고 있어요. 총무부에 문의해 주세요.');
+    if (!s.signup_open) fail(403, '현재 회원가입을 받지 않습니다. 총무부에 문의해 주세요.');
     if (s.signup_code && !sameText(String(p.code || '').trim(), s.signup_code)) {
       fail(403, '가입 코드가 올바르지 않습니다. (반 단톡방/공지에서 확인)');
     }
     const no = studentNo(p.student_no);
     const name = text(p.name, { max: 20, required: true, label: '이름' });
+    const email = text(p.email, { max: 120, label: '이메일' }).toLowerCase() || null;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) fail(400, '이메일 주소를 확인해 주세요.');
     validatePassword(p.password);
     const rows = await sql`
-      insert into users (username, password_hash, name, student_no, role, last_login_at)
-      values (${no}, ${await hashPassword(p.password)}, ${name}, ${no}, 'student', now())
+      insert into users (username, password_hash, name, student_no, role, last_login_at, email)
+      values (${no}, ${await hashPassword(p.password)}, ${name}, ${no}, 'student', now(), ${email})
       on conflict (username) do nothing
       returning id`;
     if (!rows.length) fail(409, '이미 가입된 학번입니다. 본인이 가입한 적이 없다면 총무부에 알려 주세요.');
@@ -138,7 +144,7 @@ export const publicActions = {
       fail(400, '현재 비밀번호가 올바르지 않습니다.');
     }
     validatePassword(p.next);
-    if (p.next === p.current) fail(400, '새 비밀번호가 지금과 같아요.');
+    if (p.next === p.current) fail(400, '새 비밀번호가 현재 비밀번호와 같습니다.');
     await ctx.sql`
       update users set password_hash = ${await hashPassword(p.next)}, must_change_password = false
       where id = ${me.id}`;

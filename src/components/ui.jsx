@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react';
 import { STATUS_LABEL } from '../lib/format.js';
+import { posterUrl } from '../api.js';
+import emblemSvg from '../assets/emblem.svg?raw';
+
+// 동아리 썸네일: 홍보물이 있으면 그 이미지, 없으면 이름 첫 글자
+export function Thumb({ club }) {
+  const src = posterUrl(club);
+  return (
+    <span className="thumb" aria-hidden="true">
+      {src ? <img src={src} alt="" loading="lazy" /> : (club.name || '?').trim()[0].toUpperCase()}
+    </span>
+  );
+}
 
 // ───────── 선 아이콘 (필요한 것만) ─────────
 const PATHS = {
@@ -19,6 +31,10 @@ const PATHS = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   check: 'M5 12l5 5L20 7',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4',
+  print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
+  mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
+  pin: 'M9 3h6l-1 6 4 4H6l4-4-1-6ZM12 13v8',
+  chevron: 'M9 6l6 6-6 6',
 };
 
 export function Icon({ name, size = 18, stroke = 1.8, fill = 'none' }) {
@@ -30,21 +46,22 @@ export function Icon({ name, size = 18, stroke = 1.8, fill = 'none' }) {
   );
 }
 
-// 교표: public/school-emblem.png 가 있으면 보여주고, 없으면 아무것도 그리지 않음
-export function Emblem({ size = 30 }) {
-  const [ok, setOk] = useState(true);
-  if (!ok) return null;
-  return <img src="/school-emblem.png" alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'contain' }} onError={() => setOk(false)} />;
+// 김천고 교표 (SVG). 색은 글자색(color)을 따라감
+export function Emblem({ size, className = '', style }) {
+  return (
+    <span className={`emblem ${className}`} style={{ ...(size ? { width: size } : null), ...style }} aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: emblemSvg }} />
+  );
 }
 
 export function StatusTag({ status }) {
   return <span className={`tag status-${status}`}>{STATUS_LABEL[status]}</span>;
 }
 
-export function Loading({ text = '불러오는 중' }) {
+export function Loading({ text = '불러오는 중입니다' }) {
   return (
     <div className="loading" role="status">
-      <div><div className="spinner" />{text}</div>
+      <div><Emblem />{text}</div>
     </div>
   );
 }
@@ -118,12 +135,12 @@ export function Secret({ label, value }) {
 export function IssuedDialog({ issued, onClose }) {
   if (!issued) return null;
   return (
-    <Dialog size="narrow" title="계정 정보" subtitle="이 창을 닫으면 비밀번호를 다시 볼 수 없어요. 본인에게 직접 전달해 주세요." onClose={onClose}
+    <Dialog size="narrow" title="발급된 계정" subtitle="창을 닫으면 비밀번호를 다시 볼 수 없습니다. 본인에게 직접 전달하세요." onClose={onClose}
       footer={<button className="btn primary" onClick={onClose}>확인</button>}>
       <div className="stack">
         <Secret label="아이디" value={issued.username} />
         <Secret label="임시 비밀번호" value={issued.password} />
-        <p className="small muted">처음 로그인하면 비밀번호를 바꾸도록 안내해요.</p>
+        <p className="small muted">처음 로그인할 때 비밀번호를 변경하도록 안내됩니다.</p>
       </div>
     </Dialog>
   );

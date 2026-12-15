@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useApp } from './store.jsx';
-import { Masthead, Colophon } from './components/Layout.jsx';
+import { Topbar, Footer } from './components/Layout.jsx';
 import { Loading } from './components/ui.jsx';
 import ForcedPasswordDialog from './components/ChangePasswordModal.jsx';
 import Home from './pages/Home.jsx';
 import ClubPage from './pages/ClubPage.jsx';
 import Recruit from './pages/Recruit.jsx';
-import { Login, Signup, FindId, ResetPassword } from './pages/Login.jsx';
+import { NoticeList, NoticeView } from './pages/Notices.jsx';
+import { Login, Signup, FindId, ResetPassword, AuthBox } from './pages/Login.jsx';
 import MyPage from './pages/MyPage.jsx';
 import Manage from './pages/Manage.jsx';
 import Admin from './pages/Admin.jsx';
@@ -33,22 +34,20 @@ export default function App() {
   if (loading) return <Loading />;
   if (!settings) {
     return (
-      <div className="auth">
-        <h1>사이트에 연결하지 못했어요</h1>
-        <p className="sub">{error || '알 수 없는 오류예요.'} 잠시 뒤에 다시 시도해 주세요.</p>
-        <button className="btn primary" style={{ marginTop: 20 }} onClick={reload}>다시 시도</button>
-      </div>
+      <AuthBox title="연결 오류" desc={`${error || '알 수 없는 오류입니다.'} 잠시 후 다시 시도하세요.`}>
+        <button className="btn primary" style={{ marginTop: 18 }} onClick={reload}>다시 시도</button>
+      </AuthBox>
     );
   }
 
   return (
     <>
-      <Masthead />
+      <Topbar />
       <main>
         {error && <div className="wrap" style={{ marginTop: 16 }}><p className="note danger">{error}</p></div>}
         {needsSetup && pathname !== '/setup' && (
           <div className="wrap" style={{ marginTop: 16 }}>
-            <p className="note warn">아직 총무부 계정이 없어요. <Link to="/setup" className="link">처음 설정</Link>에서 만들어 주세요.</p>
+            <p className="note warn">총무부 계정이 없습니다. <Link to="/setup" className="link">초기 설정</Link>에서 계정을 만드세요.</p>
           </div>
         )}
         <Routes>
@@ -56,6 +55,8 @@ export default function App() {
           <Route path="/club/:id" element={<ClubPage />} />
           <Route path="/favorites" element={<Home favoritesOnly />} />
           <Route path="/recruit" element={<Recruit />} />
+          <Route path="/notices" element={<NoticeList />} />
+          <Route path="/notices/:id" element={<NoticeView />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/find-id" element={<FindId />} />
@@ -69,7 +70,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <Colophon />
+      <Footer />
       {me?.must_change_password && <ForcedPasswordDialog />}
     </>
   );

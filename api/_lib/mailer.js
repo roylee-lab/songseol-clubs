@@ -15,7 +15,7 @@ export function mailConfig() {
 
 function getTransport() {
   const c = mailConfig();
-  if (!c.configured) fail(503, '메일 발송이 아직 설정되지 않았어요. 총무부에 문의해 주세요.');
+  if (!c.configured) fail(503, '메일 발송이 아직 설정되지 않았습니다. 총무부에 문의해 주세요.');
   if (!transport) {
     transport = nodemailer.createTransport({
       host: c.host,
@@ -48,7 +48,7 @@ function layout({ title, paragraphs, button, code }) {
     <div style="background:#fff;border:1px solid #d9e0dc;border-radius:8px;padding:28px">
       <h1 style="font-size:20px;margin:0 0 16px">${esc(title)}</h1>${body}${codeHtml}${btn}
     </div>
-    <p style="font-size:12px;color:#6b7570;margin-top:16px;line-height:1.6">이 메일은 김천고 학생회 총무부 동아리 사이트에서 자동으로 보냈어요. 요청한 적이 없다면 무시해도 돼요.</p>
+    <p style="font-size:12px;color:#6b7570;margin-top:16px;line-height:1.6">김천고 93기 학생회 총무부 동아리 사이트에서 자동으로 발송한 메일입니다. 요청한 적이 없다면 무시하세요.</p>
   </div></body></html>`;
 }
 
@@ -60,7 +60,7 @@ export async function sendMail({ to, subject, title, paragraphs, button, code })
     await getTransport().sendMail({ from: c.from, to, subject, text, html: layout({ title, paragraphs, button, code }) });
   } catch (e) {
     console.error('메일 발송 실패:', e.message);
-    fail(502, '메일을 보내지 못했어요. 잠시 후 다시 시도하거나 총무부에 알려 주세요.');
+    fail(502, '메일을 보내지 못했습니다. 잠시 후 다시 시도하거나 총무부에 알려 주세요.');
   }
 }
 
