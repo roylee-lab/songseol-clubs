@@ -81,4 +81,31 @@ create table if not exists applications (
   unique (club_id, user_id)
 );
 create index if not exists applications_user_idx on applications (user_id);
+
+-- 서버 비밀값 (로그인 쿠키 서명 키 등). 환경변수가 없으면 처음 실행될 때 자동으로 만들어 여기에 보관
+create table if not exists app_secrets (
+  name text primary key,
+  value text not null,
+  created_at timestamptz not null default now()
+);
+
+-- 이메일 (아이디·비밀번호 찾기용)
+alter table users add column if not exists email text;
+alter table users add column if not exists email_verified_at timestamptz;
+create unique index if not exists users_email_unique on users (lower(email)) where email is not null;
+
+-- 메일로 보내는 인증번호·재설정 링크. 원래 값은 저장하지 않고 해시만 저장
+create table if not exists email_codes (
+  id serial primary key,
+  user_id int references users(id) on delete cascade,
+  purpose text not null check (purpose in ('verify', 'reset', 'find_id')),
+  email text not null,
+  code_hash text not null,
+  attempts int not null default 0,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists email_codes_lookup on email_codes (purpose, code_hash);
+create index if not exists email_codes_recent on email_codes (lower(email), created_at);
 `;

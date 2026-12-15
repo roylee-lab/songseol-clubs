@@ -1,15 +1,29 @@
 import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomBytes } from 'node:crypto';
 import { fail } from './http.js';
 
 const COOKIE = 'sc_session';
 const MAX_AGE = 60 * 60 * 24 * 7; // 7일
 
+// 로그인 쿠키 서명 키: SESSION_SECRET 환경변수가 있으면 그걸 쓰고,
+// 없으면 처음 실행될 때 무작위로 만들어 DB(app_secrets)에 보관해 둔 값을 씀.
+let cachedKey = null;
+
+export async function loadSecret(sql) {
+  if (cachedKey) return;
+  let s = process.env.SESSION_SECRET;
+  if (!s || s.length < 32) {
+    await sql`insert into app_secrets (name, value) values ('session', ${randomBytes(32).toString('hex')})
+              on conflict (name) do nothing`;
+    [{ value: s }] = await sql`select value from app_secrets where name = 'session'`;
+  }
+  cachedKey = new TextEncoder().encode(s);
+}
+
 function secretKey() {
-  const s = process.env.SESSION_SECRET;
-  if (!s || s.length < 32) fail(500, '서버 설정 오류: SESSION_SECRET 환경변수(32자 이상)가 필요합니다.');
-  return new TextEncoder().encode(s);
+  if (!cachedKey) fail(500, '서버 준비 중이에요. 잠시 후 다시 시도해 주세요.');
+  return cachedKey;
 }
 
 export const hashPassword = (pw) => bcrypt.hash(pw, 10);
@@ -70,7 +84,7 @@ export async function loadUser(req, sql) {
   }
   const [user] = await sql`
     select u.id, u.username, u.name, u.student_no, u.role, u.club_id, u.must_change_password,
-           c.name as club_name
+           u.email, u.email_verified_at, c.name as club_name
     from users u left join clubs c on c.id = u.club_id
     where u.id = ${payload.uid}`;
   return user || null;

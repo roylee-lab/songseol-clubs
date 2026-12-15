@@ -1,90 +1,60 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useApp } from '../store.jsx';
-import { Emblem, Icon } from './ui.jsx';
-import { ROLE_LABEL } from '../lib/format.js';
+import { Emblem } from './ui.jsx';
 
-function NavLinks() {
-  const { settings } = useApp();
+function Nav() {
+  const { settings, me } = useApp();
   return (
     <>
-      <NavLink to="/" end>동아리 둘러보기</NavLink>
-      <NavLink to="/recruit">{settings?.cohort_label || '94기'} 모집 안내</NavLink>
+      <NavLink to="/" end>동아리</NavLink>
+      <NavLink to="/recruit">{settings?.cohort_label || '94기'} 모집</NavLink>
       <NavLink to="/favorites">관심 동아리</NavLink>
+      {me?.role === 'leader' && <NavLink to="/manage">동아리 관리</NavLink>}
+      {me?.role === 'admin' && <NavLink to="/admin">총무부</NavLink>}
     </>
   );
 }
 
-export function Header() {
+export function Masthead() {
   const { me, logout } = useApp();
   const navigate = useNavigate();
-  const home = me?.role === 'admin' ? '/admin' : me?.role === 'leader' ? '/manage' : '/me';
-  const homeLabel = me?.role === 'admin' ? '총무부 관리' : me?.role === 'leader' ? '동아리 관리실' : '내 지원 현황';
-
   return (
-    <header className="header">
-      <div className="container header-inner">
-        <Link to="/" className="brand">
-          <Emblem size={38} />
-          <div>
-            <div className="brand-title">김천고 동아리</div>
-            <div className="brand-sub">학생회 총무부 · SONGSEOL CLUBS</div>
-          </div>
+    <header className="masthead">
+      <div className="wrap masthead-inner">
+        <Link to="/" className="wordmark" aria-label="김천고 동아리 첫 화면">
+          <Emblem size={30} />
+          <b>김천고 동아리</b>
+          <span>학생회 총무부</span>
         </Link>
-        <nav className="nav" aria-label="주 메뉴">
-          <NavLinks />
-        </nav>
-        <div className="header-actions">
+        <nav className="mainnav" aria-label="주 메뉴"><Nav /></nav>
+        <div className="account">
           {me ? (
             <>
-              <span className="user-chip">
-                <span className="who">
-                  {me.name} · {ROLE_LABEL[me.role]}
-                </span>
-              </span>
-              <Link to={home} className="btn sm soft">
-                <Icon name={me.role === 'student' ? 'user' : 'shield'} size={15} /> {homeLabel}
-              </Link>
-              <button
-                className="icon-btn"
-                title="로그아웃"
-                aria-label="로그아웃"
-                onClick={async () => {
-                  await logout();
-                  navigate('/');
-                }}
-              >
-                <Icon name="logout" />
-              </button>
+              <Link to="/me" className="who">{me.name}</Link>
+              <button className="btn sm" onClick={async () => { await logout(); navigate('/'); }}>로그아웃</button>
             </>
           ) : (
-            <Link to="/login" className="btn sm">
-              <Icon name="shield" size={15} /> 로그인
-            </Link>
+            <>
+              <Link to="/login" className="who" style={{ display: 'inline' }}>로그인</Link>
+              <Link to="/signup" className="btn sm primary">학생 가입</Link>
+            </>
           )}
         </div>
       </div>
-      <nav className="mobile-nav" aria-label="주 메뉴">
-        <NavLinks />
-      </nav>
+      <nav className="subnav" aria-label="주 메뉴"><Nav />{me && <NavLink to="/me">내 계정</NavLink>}</nav>
     </header>
   );
 }
 
-export function Footer() {
+export function Colophon() {
   return (
-    <footer className="footer">
-      <div className="container row between">
+    <footer className="colophon">
+      <div className="wrap row between">
         <div className="row">
-          <Emblem size={30} />
-          <div>
-            <b>김천고 동아리</b>
-            <div>관심을 나누고, 함께 성장하는 송설.</div>
-          </div>
+          <b>김천고 동아리</b>
+          <span>김천고등학교 학생회 총무부가 운영해요.</span>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div>김천고등학교 학생회 총무부</div>
-          <div className="tiny">SONGSEOL CLUB COMMUNITY · {new Date().getFullYear()}</div>
-        </div>
+        <span>계정·명단 문의는 학생회 총무부로</span>
       </div>
     </footer>
   );

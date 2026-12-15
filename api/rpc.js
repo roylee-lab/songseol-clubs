@@ -2,13 +2,14 @@
 // (Vercel 무료 플랜은 서버리스 함수 개수가 제한되어 있어서, 함수 하나로 모았습니다.
 //  실제 기능 코드는 api/_lib/ 폴더에 있고, _lib 안의 파일은 함수 개수에 포함되지 않습니다.)
 import { getSql, ensureSchema } from './_lib/db.js';
-import { loadUser } from './_lib/auth.js';
+import { loadUser, loadSecret } from './_lib/auth.js';
 import { HttpError, sendJson, readJsonBody, checkOrigin } from './_lib/http.js';
 import { publicActions } from './_lib/actions-public.js';
 import { clubActions } from './_lib/actions-club.js';
 import { adminActions } from './_lib/actions-admin.js';
+import { emailActions } from './_lib/actions-email.js';
 
-const actions = { ...publicActions, ...clubActions, ...adminActions };
+const actions = { ...publicActions, ...clubActions, ...adminActions, ...emailActions };
 
 export default async function handler(req, res) {
   try {
@@ -19,6 +20,7 @@ export default async function handler(req, res) {
     if (!fn) throw new HttpError(404, `알 수 없는 요청: ${body.action}`);
     const sql = getSql();
     await ensureSchema(sql);
+    await loadSecret(sql);
     const user = await loadUser(req, sql);
     const data = await fn(body.params || {}, { sql, user, req, res });
     sendJson(res, 200, { data });

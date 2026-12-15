@@ -61,7 +61,7 @@ export const adminActions = {
     requireAdmin(ctx);
     return ctx.sql`
       select u.id, u.username, u.name, u.student_no, u.role, u.club_id, c.name as club_name,
-             u.must_change_password, u.last_login_at, u.created_at,
+             u.must_change_password, u.last_login_at, u.created_at, u.email, u.email_verified_at,
              (u.locked_until is not null and u.locked_until > now()) as locked,
              (select count(*)::int from applications a where a.user_id = u.id) as app_count
       from users u left join clubs c on c.id = u.club_id

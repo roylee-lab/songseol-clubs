@@ -5,6 +5,7 @@ import {
   hashPassword, checkPassword, validatePassword, setSession, clearSession, requireUser,
 } from './auth.js';
 import { text, studentNo } from './validate.js';
+import { mailConfig } from './mailer.js';
 
 // ───────── 공통 조회 ─────────
 export async function getSettings(sql, { includeSecret = false } = {}) {
@@ -40,6 +41,7 @@ export const publicUser = (u) =>
   u && {
     id: u.id, username: u.username, name: u.name, student_no: u.student_no, role: u.role,
     club_id: u.club_id, club_name: u.club_name, must_change_password: u.must_change_password,
+    email: u.email_verified_at ? u.email : null,
   };
 
 let DUMMY_HASH = null;
@@ -53,14 +55,20 @@ export const publicActions = {
       listClubs(sql),
       sql`select count(*)::int as admins from users where role = 'admin'`,
     ]);
-    return { settings, clubs, me: publicUser(user), needsSetup: admins === 0 };
+    return {
+      settings: { ...settings, mail_enabled: mailConfig().configured },
+      clubs,
+      me: publicUser(user),
+      needsSetup: admins === 0,
+      setupKeyRequired: admins === 0 && !!process.env.SETUP_KEY,
+    };
   },
 
   // 최초 1회: 첫 관리자 계정 만들기 (SETUP_KEY 환경변수가 있어야 함)
   async 'setup.run'(p, { sql, req, res }) {
+    // SETUP_KEY 환경변수를 정해 두었다면 그 값을 알아야만 첫 관리자를 만들 수 있음
     const expected = process.env.SETUP_KEY;
-    if (!expected) fail(500, 'Vercel 환경변수에 SETUP_KEY를 먼저 설정해 주세요.');
-    if (!sameText(p.key || '', expected)) fail(403, '설정 키가 올바르지 않습니다.');
+    if (expected && !sameText(p.key || '', expected)) fail(403, '설정 키가 올바르지 않습니다.');
     const [{ n }] = await sql`select count(*)::int as n from users where role = 'admin'`;
     if (n > 0) fail(409, '이미 관리자 계정이 있습니다. 로그인해 주세요.');
     const username = text(p.username, { max: 30, required: true, label: '아이디' });

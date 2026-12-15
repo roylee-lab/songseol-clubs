@@ -1,5 +1,4 @@
 export const STATUS_LABEL = { pending: '심사 중', accepted: '합격', rejected: '불합격' };
-export const STATUS_BADGE = { pending: 'info', accepted: 'solid', rejected: 'gray' };
 export const ROLE_LABEL = { admin: '총무부', leader: '동아리 부장', student: '학생' };
 
 export function fmtDate(value, withTime = false) {
@@ -24,6 +23,19 @@ export function daysLeft(today, end) {
   return Math.round((new Date(end + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
 }
 
+// 'M월 D일(요일)'
+export function fmtDay(value) {
+  if (!value) return '';
+  const d = new Date(value + 'T00:00:00');
+  return `${d.getMonth() + 1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`;
+}
+
+export function recruitShort(s) {
+  if (!s?.recruit_start && !s?.recruit_end) return '';
+  if (s.recruit_start && s.recruit_end) return `${fmtDay(s.recruit_start)} – ${fmtDay(s.recruit_end)}`;
+  return s.recruit_end ? `${fmtDay(s.recruit_end)}까지` : `${fmtDay(s.recruit_start)}부터`;
+}
+
 export function recruitPeriod(s) {
   if (!s) return '';
   if (s.recruit_start && s.recruit_end) return `${fmtFullDate(s.recruit_start)} ~ ${fmtFullDate(s.recruit_end)}`;
@@ -31,8 +43,6 @@ export function recruitPeriod(s) {
   if (s.recruit_end) return `${fmtFullDate(s.recruit_end)}까지`;
   return '';
 }
-
-export const initial = (name = '') => (name.trim()[0] || '?').toUpperCase();
 
 export const koSort = (a, b) => a.localeCompare(b, 'ko');
 
@@ -50,3 +60,5 @@ export function parseRosterText(textValue) {
   });
   return { rows, errors };
 }
+
+export const canManage = (me, clubId) => !!me && (me.role === 'admin' || (me.role === 'leader' && me.club_id === clubId));
