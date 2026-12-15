@@ -1,0 +1,257 @@
+import { fail } from './http.js';
+import { requireUser, requireClub } from './auth.js';
+import { getSettings } from './actions-public.js';
+import { text, id, optInt, studentNo, oneOf, bool } from './validate.js';
+
+export const MEMBER_ROLES = ['부장', '차장', '부원'];
+const STATUSES = ['pending', 'accepted', 'rejected'];
+
+async function getClub(sql, clubId) {
+  const [c] = await sql`select * from clubs where id = ${clubId}`;
+  if (!c) fail(404, '동아리를 찾을 수 없습니다.');
+  return c;
+}
+
+export const clubActions = {
+  // ───────── 학생: 지원 ─────────
+  async 'apps.mine'(_, ctx) {
+    const me = requireUser(ctx);
+    const { sql } = ctx;
+    const s = await getSettings(sql);
+    const apps = await sql`
+      select a.id, a.club_id, c.name as club_name, a.motivation, a.answer, a.status,
+             a.created_at, a.updated_at, c.apply_question
+      from applications a join clubs c on c.id = a.club_id
+      where a.user_id = ${me.id}
+      order by a.created_at`;
+    const memberships = me.student_no
+      ? await sql`
+          select c.id as club_id, c.name as club_name, m.role
+          from members m join clubs c on c.id = m.club_id
+          where m.student_no = ${me.student_no} and m.name = ${me.name}`
+      : [];
+    // 결과 발표 전에는 합격/불합격을 보여주지 않음
+    const masked = apps.map((a) => ({ ...a, status: s.results_public ? a.status : 'pending' }));
+    return { applications: masked, memberships, resultsPublic: s.results_public };
+  },
+
+  async 'apps.apply'(p, ctx) {
+    const me = requireUser(ctx);
+    const { sql } = ctx;
+    if (me.role !== 'student') fail(403, '학생 계정으로만 지원할 수 있어요.');
+    const clubId = id(p.club_id, '동아리');
+    const s = await getSettings(sql);
+    if (!s.recruit_active) fail(400, '지금은 모집 기간이 아니에요.');
+    const club = await getClub(sql, clubId);
+    if (!club.recruiting) fail(400, '이 동아리는 지금 모집하지 않아요.');
+    const motivation = text(p.motivation, { max: 1000, required: true, label: '지원 동기' });
+    if (motivation.length < 10) fail(400, '지원 동기를 10자 이상 써 주세요.');
+    const answer = text(p.answer, { max: 1000, required: !!club.apply_question, label: '동아리 질문 답변' });
+
+    const [{ already }] = await sql`
+      select exists(select 1 from members where club_id = ${clubId} and student_no = ${me.student_no} and name = ${me.name}) as already`;
+    if (already) fail(400, '이미 이 동아리 부원이에요.');
+    const [{ n }] = await sql`select count(*)::int as n from applications where user_id = ${me.id}`;
+    if (n >= s.max_applications) fail(400, `동아리는 최대 ${s.max_applications}곳까지 지원할 수 있어요.`);
+
+    const rows = await sql`
+      insert into applications (club_id, user_id, student_no, name, motivation, answer)
+      values (${clubId}, ${me.id}, ${me.student_no}, ${me.name}, ${motivation}, ${answer})
+      on conflict (club_id, user_id) do nothing
+      returning id`;
+    if (!rows.length) fail(409, '이미 지원한 동아리예요. 내 지원 현황에서 수정할 수 있어요.');
+    return { id: rows[0].id };
+  },
+
+  async 'apps.edit'(p, ctx) {
+    const me = requireUser(ctx);
+    const { sql } = ctx;
+    const appId = id(p.id);
+    const s = await getSettings(sql);
+    if (!s.recruit_active) fail(400, '모집 기간이 끝나서 수정할 수 없어요.');
+    const [a] = await sql`select * from applications where id = ${appId} and user_id = ${me.id}`;
+    if (!a) fail(404, '지원서를 찾을 수 없어요.');
+    if (a.status !== 'pending') fail(400, '이미 심사가 끝난 지원서예요.');
+    const club = await getClub(sql, a.club_id);
+    const motivation = text(p.motivation, { max: 1000, required: true, label: '지원 동기' });
+    if (motivation.length < 10) fail(400, '지원 동기를 10자 이상 써 주세요.');
+    const answer = text(p.answer, { max: 1000, required: !!club.apply_question, label: '동아리 질문 답변' });
+    await sql`update applications set motivation = ${motivation}, answer = ${answer}, updated_at = now() where id = ${appId}`;
+    return { ok: true };
+  },
+
+  async 'apps.withdraw'(p, ctx) {
+    const me = requireUser(ctx);
+    const { sql } = ctx;
+    const appId = id(p.id);
+    const s = await getSettings(sql);
+    if (!s.recruit_active) fail(400, '모집 기간이 끝나서 취소할 수 없어요. 총무부에 문의해 주세요.');
+    const rows = await sql`
+      delete from applications where id = ${appId} and user_id = ${me.id} and status = 'pending'
+      returning id`;
+    if (!rows.length) fail(400, '취소할 수 없는 지원서예요.');
+    return { ok: true };
+  },
+
+  // ───────── 부장/총무부: 동아리 관리 ─────────
+  async 'club.detail'(p, ctx) {
+    const clubId = id(p.id, '동아리');
+    const me = requireClub(ctx, clubId);
+    const { sql } = ctx;
+    const isAdmin = me.role === 'admin';
+    const club = await getClub(sql, clubId);
+    const members = await sql`
+      select m.*,
+        (select coalesce(json_agg(c2.name order by c2.name), '[]'::json)
+           from members m2 join clubs c2 on c2.id = m2.club_id
+          where m2.student_no = m.student_no and m2.name = m.name and m2.club_id <> m.club_id) as other_clubs
+      from members m where m.club_id = ${clubId}
+      order by case m.role when '부장' then 0 when '차장' then 1 else 2 end, m.student_no`;
+    const applications = await sql`
+      select a.*,
+        exists(select 1 from members m where m.club_id = a.club_id and m.student_no = a.student_no and m.name = a.name) as enrolled,
+        (select coalesce(json_agg(c2.name order by c2.name), '[]'::json)
+           from applications a2 join clubs c2 on c2.id = a2.club_id
+          where a2.user_id = a.user_id and a2.club_id <> a.club_id) as other_apps,
+        (select coalesce(json_agg(c3.name order by c3.name), '[]'::json)
+           from members m3 join clubs c3 on c3.id = m3.club_id
+          where m3.student_no = a.student_no and m3.name = a.name and m3.club_id <> a.club_id) as other_clubs
+      from applications a where a.club_id = ${clubId}
+      order by a.created_at`;
+    const leaders = await sql`
+      select id, username, name, last_login_at from users where role = 'leader' and club_id = ${clubId}`;
+    // 다른 동아리 지원 여부는 공정한 선발을 위해 총무부에게만 보여줌
+    const apps = isAdmin ? applications : applications.map(({ other_apps, other_clubs, ...a }) => a);
+    const mems = isAdmin ? members : members.map(({ other_clubs, ...m }) => m);
+    return { club, members: mems, applications: apps, leaders };
+  },
+
+  async 'club.update'(p, ctx) {
+    const clubId = id(p.id, '동아리');
+    const me = requireClub(ctx, clubId);
+    const f = p.fields || {};
+    const patch = {};
+    if ('summary' in f) patch.summary = text(f.summary, { max: 80, label: '한 줄 소개' });
+    if ('description' in f) patch.description = text(f.description, { max: 3000, label: '소개' });
+    if ('activities' in f) patch.activities = text(f.activities, { max: 3000, label: '주요 활동' });
+    if ('apply_question' in f) patch.apply_question = text(f.apply_question, { max: 300, label: '지원 질문' });
+    if ('category' in f) patch.category = text(f.category, { max: 20, label: '분야' });
+    if ('recruiting' in f) patch.recruiting = bool(f.recruiting);
+    if ('capacity' in f) patch.capacity = optInt(f.capacity, { min: 1, max: 200, label: '모집 인원' });
+    if (me.role === 'admin') {
+      if ('name' in f) patch.name = text(f.name, { max: 30, required: true, label: '동아리 이름' });
+      if ('sort_order' in f) patch.sort_order = optInt(f.sort_order, { min: -1000, max: 1000, label: '정렬 순서' }) ?? 0;
+    }
+    const keys = Object.keys(patch);
+    if (!keys.length) return { ok: true };
+    try {
+      await ctx.sql`update clubs set ${ctx.sql(patch, keys)}, updated_at = now() where id = ${clubId}`;
+    } catch (e) {
+      if (e.code === '23505') fail(409, '같은 이름의 동아리가 이미 있어요.');
+      throw e;
+    }
+    return { ok: true };
+  },
+
+  async 'club.setPoster'(p, ctx) {
+    const clubId = id(p.id, '동아리');
+    requireClub(ctx, clubId);
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(p.dataUrl || ''));
+    if (!m) fail(400, '이미지 형식이 올바르지 않습니다. (PNG/JPG/WEBP)');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 1.5 * 1024 * 1024) fail(413, '이미지가 너무 커요. (최대 1.5MB)');
+    const { sql } = ctx;
+    await sql.begin(async (tx) => {
+      await tx`
+        insert into club_posters (club_id, mime, data, updated_at) values (${clubId}, ${m[1]}, ${buf}, now())
+        on conflict (club_id) do update set mime = excluded.mime, data = excluded.data, updated_at = now()`;
+      await tx`update clubs set poster_updated_at = now() where id = ${clubId}`;
+    });
+    return { ok: true };
+  },
+
+  async 'club.removePoster'(p, ctx) {
+    const clubId = id(p.id, '동아리');
+    requireClub(ctx, clubId);
+    await ctx.sql`delete from club_posters where club_id = ${clubId}`;
+    await ctx.sql`update clubs set poster_updated_at = null where id = ${clubId}`;
+    return { ok: true };
+  },
+
+  // ───────── 부원 명단 ─────────
+  async 'members.add'(p, ctx) {
+    const clubId = id(p.club_id, '동아리');
+    requireClub(ctx, clubId);
+    const rows = Array.isArray(p.rows) ? p.rows : [p];
+    if (!rows.length) fail(400, '추가할 부원이 없어요.');
+    if (rows.length > 300) fail(400, '한 번에 300명까지 추가할 수 있어요.');
+    const clean = rows.map((r) => ({
+      club_id: clubId,
+      student_no: studentNo(r.student_no),
+      name: text(r.name, { max: 20, required: true, label: '이름' }),
+      role: oneOf(r.role || '부원', MEMBER_ROLES, '직책'),
+    }));
+    const inserted = await ctx.sql`
+      insert into members ${ctx.sql(clean, 'club_id', 'student_no', 'name', 'role')}
+      on conflict (club_id, student_no) do nothing
+      returning student_no`;
+    return { added: inserted.length, skipped: clean.length - inserted.length };
+  },
+
+  async 'members.update'(p, ctx) {
+    const memberId = id(p.id);
+    const [m] = await ctx.sql`select club_id from members where id = ${memberId}`;
+    if (!m) fail(404, '부원을 찾을 수 없어요.');
+    requireClub(ctx, m.club_id);
+    const patch = {
+      student_no: studentNo(p.student_no),
+      name: text(p.name, { max: 20, required: true, label: '이름' }),
+      role: oneOf(p.role, MEMBER_ROLES, '직책'),
+      note: text(p.note, { max: 100, label: '메모' }),
+    };
+    try {
+      await ctx.sql`update members set ${ctx.sql(patch)} where id = ${memberId}`;
+    } catch (e) {
+      if (e.code === '23505') fail(409, '이 동아리에 같은 학번이 이미 있어요.');
+      throw e;
+    }
+    return { ok: true };
+  },
+
+  async 'members.remove'(p, ctx) {
+    const memberId = id(p.id);
+    const [m] = await ctx.sql`select club_id from members where id = ${memberId}`;
+    if (!m) fail(404, '부원을 찾을 수 없어요.');
+    requireClub(ctx, m.club_id);
+    await ctx.sql`delete from members where id = ${memberId}`;
+    return { ok: true };
+  },
+
+  // ───────── 지원자 심사 ─────────
+  async 'apps.setStatus'(p, ctx) {
+    const appId = id(p.id);
+    const [a] = await ctx.sql`select club_id from applications where id = ${appId}`;
+    if (!a) fail(404, '지원서를 찾을 수 없어요.');
+    requireClub(ctx, a.club_id);
+    const status = oneOf(p.status, STATUSES, '상태');
+    const memo = p.memo === undefined ? null : text(p.memo, { max: 300, label: '메모' });
+    await ctx.sql`
+      update applications set status = ${status}, memo = coalesce(${memo}, memo), updated_at = now()
+      where id = ${appId}`;
+    return { ok: true };
+  },
+
+  // 합격자를 부원 명단에 한 번에 등록
+  async 'apps.enroll'(p, ctx) {
+    const clubId = id(p.club_id, '동아리');
+    requireClub(ctx, clubId);
+    const rows = await ctx.sql`
+      insert into members (club_id, student_no, name, role)
+      select a.club_id, a.student_no, a.name, '부원'
+      from applications a
+      where a.club_id = ${clubId} and a.status = 'accepted'
+      on conflict (club_id, student_no) do nothing
+      returning id`;
+    return { added: rows.length };
+  },
+};

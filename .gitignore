@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env.local
+.env.*.local
+.vercel
+*.log
+.DS_Store
+# 학생 명단 엑셀은 저장소에 올리지 않기
+*.xlsx

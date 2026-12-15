@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /admin
+Disallow: /manage
+Disallow: /me
+Disallow: /setup
+Disallow: /api/

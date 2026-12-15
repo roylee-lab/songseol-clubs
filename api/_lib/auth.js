@@ -1,0 +1,100 @@
+import bcrypt from 'bcryptjs';
+import { SignJWT, jwtVerify } from 'jose';
+import { randomInt } from 'node:crypto';
+import { fail } from './http.js';
+
+const COOKIE = 'sc_session';
+const MAX_AGE = 60 * 60 * 24 * 7; // 7일
+
+function secretKey() {
+  const s = process.env.SESSION_SECRET;
+  if (!s || s.length < 32) fail(500, '서버 설정 오류: SESSION_SECRET 환경변수(32자 이상)가 필요합니다.');
+  return new TextEncoder().encode(s);
+}
+
+export const hashPassword = (pw) => bcrypt.hash(pw, 10);
+export const checkPassword = (pw, hash) => bcrypt.compare(pw, hash);
+
+// 헷갈리는 글자(0/O, 1/l/I)를 뺀 임시 비밀번호
+export function tempPassword(len = 8) {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < len; i++) out += chars[randomInt(chars.length)];
+  return out;
+}
+
+export function validatePassword(pw) {
+  if (typeof pw !== 'string' || pw.length < 6) fail(400, '비밀번호는 6자 이상이어야 합니다.');
+  if (pw.length > 72) fail(400, '비밀번호가 너무 깁니다.');
+}
+
+function parseCookies(header = '') {
+  const out = {};
+  header.split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+
+function isHttps(req) {
+  return req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL === '1';
+}
+
+export async function setSession(req, res, userId) {
+  const token = await new SignJWT({ uid: userId })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime(`${MAX_AGE}s`)
+    .sign(secretKey());
+  const parts = [`${COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${MAX_AGE}`];
+  if (isHttps(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+export function clearSession(req, res) {
+  const parts = [`${COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  if (isHttps(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// 쿠키 → 로그인한 사용자 (없으면 null). 매번 DB에서 읽어서, 계정이 삭제되거나 권한이 바뀌면 바로 반영됨.
+export async function loadUser(req, sql) {
+  const token = parseCookies(req.headers.cookie)[COOKIE];
+  if (!token) return null;
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(token, secretKey()));
+  } catch {
+    return null;
+  }
+  const [user] = await sql`
+    select u.id, u.username, u.name, u.student_no, u.role, u.club_id, u.must_change_password,
+           c.name as club_name
+    from users u left join clubs c on c.id = u.club_id
+    where u.id = ${payload.uid}`;
+  return user || null;
+}
+
+export function requireUser(ctx) {
+  if (!ctx.user) fail(401, '로그인이 필요합니다.');
+  return ctx.user;
+}
+
+export function requireAdmin(ctx) {
+  const u = requireUser(ctx);
+  if (u.role !== 'admin') fail(403, '총무부(관리자)만 할 수 있습니다.');
+  return u;
+}
+
+export function canManageClub(user, clubId) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return user.role === 'leader' && Number(user.club_id) === Number(clubId);
+}
+
+export function requireClub(ctx, clubId) {
+  const u = requireUser(ctx);
+  if (!canManageClub(u, clubId)) fail(403, '이 동아리를 관리할 권한이 없습니다.');
+  return u;
+}

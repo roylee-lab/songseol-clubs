@@ -1,0 +1,29 @@
+{
+  "name": "songseol-clubs",
+  "version": "1.0.0",
+  "description": "김천고등학교 학생회 총무부 동아리 관리 사이트",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,cyan \"node dev-server.js\" \"vite\"",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "exceljs": "^4.4.0",
+    "jose": "^6.3.1",
+    "postgres": "^3.4.11",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "concurrently": "^10.1.0",
+    "vite": "^5.4.21"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

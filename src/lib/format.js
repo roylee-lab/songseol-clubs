@@ -1,0 +1,52 @@
+export const STATUS_LABEL = { pending: '심사 중', accepted: '합격', rejected: '불합격' };
+export const STATUS_BADGE = { pending: 'info', accepted: 'solid', rejected: 'gray' };
+export const ROLE_LABEL = { admin: '총무부', leader: '동아리 부장', student: '학생' };
+
+export function fmtDate(value, withTime = false) {
+  if (!value) return '';
+  const d = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value + 'T00:00:00') : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const base = `${d.getMonth() + 1}/${d.getDate()}`;
+  if (!withTime) return base;
+  return `${base} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function fmtFullDate(value) {
+  if (!value) return '';
+  const d = new Date(value + 'T00:00:00');
+  const w = '일월화수목금토'[d.getDay()];
+  return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.(${w})`;
+}
+
+// 모집 마감까지 남은 날 (오늘 기준, 'YYYY-MM-DD' 문자열)
+export function daysLeft(today, end) {
+  if (!today || !end) return null;
+  return Math.round((new Date(end + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+}
+
+export function recruitPeriod(s) {
+  if (!s) return '';
+  if (s.recruit_start && s.recruit_end) return `${fmtFullDate(s.recruit_start)} ~ ${fmtFullDate(s.recruit_end)}`;
+  if (s.recruit_start) return `${fmtFullDate(s.recruit_start)}부터`;
+  if (s.recruit_end) return `${fmtFullDate(s.recruit_end)}까지`;
+  return '';
+}
+
+export const initial = (name = '') => (name.trim()[0] || '?').toUpperCase();
+
+export const koSort = (a, b) => a.localeCompare(b, 'ko');
+
+// "10726 이찬유" 같은 줄들을 [{student_no, name}]로 (엑셀에서 두 칸 복사해 붙여넣어도 됨)
+export function parseRosterText(textValue) {
+  const rows = [];
+  const errors = [];
+  textValue.split(/\r?\n/).forEach((line, i) => {
+    const t = line.trim();
+    if (!t) return;
+    const m = /^(\d{5})[\s,\t]+(.+)$/.exec(t) || /^(.+?)[\s,\t]+(\d{5})$/.exec(t);
+    if (!m) return errors.push(`${i + 1}번째 줄: "${t}"`);
+    const [no, name] = /^\d{5}$/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
+    rows.push({ student_no: no, name: name.trim() });
+  });
+  return { rows, errors };
+}
