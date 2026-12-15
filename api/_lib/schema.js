@@ -140,4 +140,12 @@ create table if not exists activity_log (
   created_at timestamptz not null default now()
 );
 create index if not exists activity_log_time on activity_log (created_at desc);
+
+alter table clubs add column if not exists logo_updated_at timestamptz;
+create table if not exists club_logos (
+  club_id int primary key references clubs(id) on delete cascade,
+  mime text not null,
+  data bytea not null,
+  updated_at timestamptz not null default now()
+);
 `;

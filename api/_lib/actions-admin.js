@@ -17,7 +17,7 @@ export const adminActions = {
     requireAdmin(ctx);
     const { sql } = ctx;
     const [clubs, members, applications, [counts]] = await Promise.all([
-      sql`select id, name, category, recruiting, capacity, sort_order, poster_updated_at,
+      sql`select id, name, category, recruiting, capacity, sort_order, poster_updated_at, logo_updated_at,
                  (summary <> '' or description <> '') as has_intro
           from clubs order by sort_order, name`,
       sql`select id, club_id, student_no, name, role, note from members order by student_no`,

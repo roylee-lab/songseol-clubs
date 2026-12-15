@@ -21,5 +21,7 @@ export async function rpc(action, params = {}) {
   return body?.data;
 }
 
+export const logoUrl = (club) =>
+  club?.logo_updated_at ? `/api/poster?kind=logo&id=${club.id}&v=${new Date(club.logo_updated_at).getTime()}` : null;
 export const posterUrl = (club) =>
   club?.poster_updated_at ? `/api/poster?id=${club.id}&v=${new Date(club.poster_updated_at).getTime()}` : null;

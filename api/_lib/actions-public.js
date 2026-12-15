@@ -25,7 +25,7 @@ export async function getSettings(sql, { includeSecret = false } = {}) {
 export async function listClubs(sql) {
   return sql`
     select c.id, c.name, c.category, c.summary, c.description, c.activities, c.apply_question,
-           c.recruiting, c.capacity, c.sort_order, c.poster_updated_at,
+           c.recruiting, c.capacity, c.sort_order, c.poster_updated_at, c.logo_updated_at,
            (select count(*)::int from members m where m.club_id = c.id) as member_count
     from clubs c
     order by c.sort_order, c.name`;

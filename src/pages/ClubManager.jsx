@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { rpc, posterUrl } from '../api.js';
+import { rpc, logoUrl, posterUrl } from '../api.js';
 import { useAction, useApp } from '../store.jsx';
 import { Dialog, Emblem, Field, Icon, IssuedDialog, Loading, Thumb, Toggle } from '../components/ui.jsx';
 import { fmtDate, parseRosterText, STATUS_LABEL } from '../lib/format.js';
-import { compressImage } from '../lib/image.js';
+import { compressImage, compressLogo } from '../lib/image.js';
 import { exportClub } from '../lib/excel.js';
 import { ORG } from '../config.js';
 
@@ -248,6 +248,7 @@ function IntroTab({ data, isAdmin, reload }) {
   });
   const [busy, run] = useAction();
   const fileRef = useRef(null);
+  const logoRef = useRef(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const poster = posterUrl(c);
   const refresh = () => { reload(); reloadApp(); };
@@ -260,12 +261,20 @@ function IntroTab({ data, isAdmin, reload }) {
     if (!file) return;
     if (await run(async () => rpc('club.setPoster', { id: c.id, dataUrl: await compressImage(file) }), '홍보물을 등록했습니다.')) refresh();
   };
+  const uploadLogo = async (file) => {
+    if (!file) return;
+    if (await run(async () => rpc('club.setLogo', { id: c.id, dataUrl: await compressLogo(file) }), '로고를 등록했습니다.')) refresh();
+  };
+  const removeLogo = async () => {
+    if (!confirm('로고를 삭제하시겠습니까?')) return;
+    if (await run(() => rpc('club.removeLogo', { id: c.id }), '로고를 삭제했습니다.')) refresh();
+  };
   const removePoster = async () => {
     if (!confirm('홍보물을 삭제하시겠습니까?')) return;
     if (await run(() => rpc('club.removePoster', { id: c.id }), '홍보물을 삭제했습니다.')) refresh();
   };
   const deleteClub = async () => {
-    const typed = prompt(`동아리를 삭제하면 부원 명단, 지원서, 홍보물도 함께 삭제되며 되돌릴 수 없습니다.\n삭제하려면 동아리 이름 "${c.name}"을(를) 입력하세요.`);
+    const typed = prompt(`동아리를 삭제하면 부원 명단, 지원서, 로고, 홍보물도 함께 삭제되며 되돌릴 수 없습니다.\n삭제하려면 동아리 이름 "${c.name}"을(를) 입력하세요.`);
     if (typed == null) return;
     if (await run(() => rpc('admin.clubDelete', { id: c.id, confirmName: typed }), '동아리를 삭제했습니다.')) {
       await reloadApp();
@@ -309,6 +318,21 @@ function IntroTab({ data, isAdmin, reload }) {
 
       <div className="stack" style={{ gap: 16 }}>
         <div className="panel">
+          <div className="panel-head"><h3>동아리 로고</h3></div>
+          <div className="panel-body stack">
+            <div className="logo-edit">
+              <Thumb club={{ ...c, poster_updated_at: null }} />
+              <Thumb club={{ ...c, poster_updated_at: null }} className="sm" />
+              <p className="small muted">동아리 목록과 동아리 페이지에 표시됩니다. 정사각형, 투명 배경 PNG를 권장합니다.</p>
+            </div>
+            <input ref={logoRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { uploadLogo(e.target.files[0]); e.target.value = ''; }} />
+            <div className="row">
+              <button type="button" className="btn sm grow" onClick={() => logoRef.current?.click()} disabled={busy}><Icon name="upload" size={14} />{logoUrl(c) ? '변경' : '등록'}</button>
+              {logoUrl(c) && <button type="button" className="btn sm danger" onClick={removeLogo} disabled={busy}>삭제</button>}
+            </div>
+          </div>
+        </div>
+        <div className="panel">
           <div className="panel-head"><h3>홍보물</h3></div>
           <div className="panel-body stack">
             {poster ? <img src={poster} alt="홍보물" style={{ borderRadius: 6, border: '1px solid var(--border)' }} /> : (
@@ -328,7 +352,7 @@ function IntroTab({ data, isAdmin, reload }) {
           <div className="panel danger-zone">
             <div className="panel-body stack">
               <h3>동아리 삭제</h3>
-              <p className="small muted">부원 명단, 지원서, 홍보물이 모두 삭제됩니다.</p>
+              <p className="small muted">부원 명단, 지원서, 로고, 홍보물이 모두 삭제됩니다.</p>
               <button className="btn sm danger" onClick={deleteClub}>삭제</button>
             </div>
           </div>

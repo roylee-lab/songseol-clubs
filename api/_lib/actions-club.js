@@ -186,6 +186,34 @@ export const clubActions = {
     requireClub(ctx, clubId);
     await ctx.sql`delete from club_posters where club_id = ${clubId}`;
     await ctx.sql`update clubs set poster_updated_at = null where id = ${clubId}`;
+    await logActivity(ctx, '홍보물 삭제', '', clubId);
+    return { ok: true };
+  },
+
+  // 동아리 로고 (홍보물과 별도). PNG는 투명 배경을 살리기 위해 그대로 저장
+  async 'club.setLogo'(p, ctx) {
+    const clubId = id(p.id, '동아리');
+    requireClub(ctx, clubId);
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(p.dataUrl || ''));
+    if (!m) fail(400, '이미지 형식이 올바르지 않습니다. (PNG/JPG/WEBP)');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 400 * 1024) fail(413, '로고 이미지가 너무 큽니다. (최대 400KB)');
+    await ctx.sql.begin(async (tx) => {
+      await tx`
+        insert into club_logos (club_id, mime, data, updated_at) values (${clubId}, ${m[1]}, ${buf}, now())
+        on conflict (club_id) do update set mime = excluded.mime, data = excluded.data, updated_at = now()`;
+      await tx`update clubs set logo_updated_at = now() where id = ${clubId}`;
+    });
+    await logActivity(ctx, '로고 등록', '', clubId);
+    return { ok: true };
+  },
+
+  async 'club.removeLogo'(p, ctx) {
+    const clubId = id(p.id, '동아리');
+    requireClub(ctx, clubId);
+    await ctx.sql`delete from club_logos where club_id = ${clubId}`;
+    await ctx.sql`update clubs set logo_updated_at = null where id = ${clubId}`;
+    await logActivity(ctx, '로고 삭제', '', clubId);
     return { ok: true };
   },
 

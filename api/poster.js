@@ -1,4 +1,4 @@
-// 동아리 홍보물 이미지: GET /api/poster?id=동아리ID&v=수정시각
+// 동아리 홍보물·로고 이미지: GET /api/poster?id=동아리ID&v=수정시각 (&kind=logo 이면 로고)
 import { getSql, ensureSchema } from './_lib/db.js';
 
 export default async function handler(req, res) {
@@ -11,7 +11,10 @@ export default async function handler(req, res) {
     }
     const sql = getSql();
     await ensureSchema(sql);
-    const [p] = await sql`select mime, data from club_posters where club_id = ${clubId}`;
+    const isLogo = url.searchParams.get('kind') === 'logo';
+    const [p] = isLogo
+      ? await sql`select mime, data from club_logos where club_id = ${clubId}`
+      : await sql`select mime, data from club_posters where club_id = ${clubId}`;
     if (!p) {
       res.statusCode = 404;
       return res.end('not found');

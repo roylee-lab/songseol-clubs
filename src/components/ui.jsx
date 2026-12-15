@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { STATUS_LABEL } from '../lib/format.js';
-import { posterUrl } from '../api.js';
+import { logoUrl, posterUrl } from '../api.js';
 import emblemSvg from '../assets/emblem.svg?raw';
 
-// 동아리 썸네일: 홍보물이 있으면 그 이미지, 없으면 이름 첫 글자
-export function Thumb({ club }) {
-  const src = posterUrl(club);
+// 동아리 썸네일: 로고 → 홍보물 → 이름 첫 글자 순서
+export function Thumb({ club, className = '' }) {
+  const logo = logoUrl(club);
+  const src = logo || posterUrl(club);
   return (
-    <span className="thumb" aria-hidden="true">
+    <span className={`thumb${logo ? ' logo' : ''} ${className}`} aria-hidden="true">
       {src ? <img src={src} alt="" loading="lazy" /> : (club.name || '?').trim()[0].toUpperCase()}
     </span>
   );

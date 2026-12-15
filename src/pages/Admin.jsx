@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { rpc } from '../api.js';
 import { useAction, useApp } from '../store.jsx';
-import { Dialog, Emblem, Field, Icon, IssuedDialog, Loading, Toggle } from '../components/ui.jsx';
+import { Dialog, Emblem, Field, Icon, IssuedDialog, Loading, Thumb, Toggle } from '../components/ui.jsx';
 import { Applicant, PrintHead } from './ClubManager.jsx';
 import { NoticeEditor } from './Notices.jsx';
 import { Banner } from './Home.jsx';
@@ -249,16 +249,17 @@ function ClubsTab({ d, reload }) {
       </div>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>동아리</th><th>분야</th><th className="num">부원</th><th className="num">지원</th><th>모집</th><th>소개</th><th>홍보물</th><th /></tr></thead>
+          <thead><tr><th>동아리</th><th>분야</th><th className="num">부원</th><th className="num">지원</th><th>모집</th><th>소개</th><th>로고</th><th>홍보물</th><th /></tr></thead>
           <tbody>
             {d.clubs.map((c) => (
               <tr key={c.id}>
-                <td className="strong nowrap">{c.name}</td>
+                <td className="strong nowrap"><span className="row" style={{ gap: 10 }}><Thumb club={c} className="xs" />{c.name}</span></td>
                 <td className="small">{c.category}</td>
                 <td className="num">{c.members.length}</td>
                 <td className="num">{c.apps.length}</td>
                 <td>{c.recruiting ? <span className="tag green">모집</span> : <span className="small muted">-</span>}</td>
                 <td className="small">{c.has_intro ? '등록' : <span className="muted">미등록</span>}</td>
+                <td className="small">{c.logo_updated_at ? '등록' : <span className="muted">미등록</span>}</td>
                 <td className="small">{c.poster_updated_at ? '등록' : <span className="muted">미등록</span>}</td>
                 <td style={{ textAlign: 'right' }}><Link to={`/manage/${c.id}`} className="btn sm">관리</Link></td>
               </tr>
