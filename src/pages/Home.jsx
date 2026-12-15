@@ -109,8 +109,7 @@ export default function Home({ favoritesOnly }) {
         <div className="intro">
           <div>
             <h1>
-              {clubs.length}개의 동아리,<br />
-              {total}명의 송설인.
+              {clubs.length ? <>{clubs.length}개의 동아리,<br />{total}명의 송설인.</> : <>김천고등학교<br />동아리 안내</>}
             </h1>
             <p className="lead">동아리마다 무엇을 하는지 읽어 보고, 함께하고 싶은 곳에 지원하세요. 부원 수는 총무부가 관리하는 명단 기준이에요.</p>
           </div>
@@ -140,9 +139,11 @@ export default function Home({ favoritesOnly }) {
 
       {list.length === 0 ? (
         <p className="empty">
-          {favoritesOnly && !favorites.length
-            ? <>아직 담은 동아리가 없어요. <Link to="/" className="link">동아리 목록</Link>에서 책갈피를 눌러 보세요.</>
-            : '찾는 동아리가 없어요. 다른 낱말로 검색해 보세요.'}
+          {!clubs.length
+            ? '아직 등록된 동아리가 없어요. 총무부가 명단을 올리면 여기에 보여요.'
+            : favoritesOnly && !favorites.length
+              ? <>아직 담은 동아리가 없어요. <Link to="/" className="link">동아리 목록</Link>에서 책갈피를 눌러 보세요.</>
+              : q ? '찾는 동아리가 없어요. 다른 낱말로 검색해 보세요.' : '해당하는 동아리가 없어요.'}
         </p>
       ) : (
         <ul className="directory">
