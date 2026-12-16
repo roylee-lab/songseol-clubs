@@ -106,12 +106,55 @@ export const adminActions = {
     const patch = {
       name: text(p.name, { max: 20, required: true, label: '이름' }),
       role,
-      club_id: role === 'leader' ? id(p.club_id, '담당 동아리') : null,
+      club_id: role === 'leader' ? id(p.club_id, '담당 동아리') : role === 'student' && p.club_id ? id(p.club_id, '소속 동아리') : null,
       student_no: p.student_no ? studentNo(p.student_no) : null,
     };
     await ctx.sql`update users set ${ctx.sql(patch)} where id = ${userId}`;
     await logActivity(ctx, '계정 수정', `${patch.name} → ${role}`, patch.club_id);
     return { ok: true };
+  },
+
+  // 부원 명단으로 학생 계정 일괄 생성: 아이디·비밀번호 = gchs+학번, 소속 동아리 지정, 첫 로그인 때 변경
+  // dry=true면 미리보기만. 비밀번호 해시가 느려서 한 번에 최대 40개씩 만들고 남은 수를 돌려줌
+  async 'admin.memberAccounts'(p, ctx) {
+    requireAdmin(ctx);
+    const { sql } = ctx;
+    const people = await sql`
+      select distinct on (m.student_no, m.name) m.student_no, m.name, m.club_id, c.name as club_name
+      from members m join clubs c on c.id = m.club_id
+      order by m.student_no, m.name, c.sort_order, c.name`;
+    // 이미 계정이 있는지는 아이디(gchs+학번)와 학번+이름 둘 다로 확인 (아이디를 바꾼 학생도 포함)
+    const users = await sql`select lower(username) as u, student_no, name from users`;
+    const existing = new Set(users.map((r) => r.u));
+    const existingPeople = new Set(users.filter((r) => r.student_no).map((r) => `${r.student_no}|${r.name}`));
+    const seen = new Map();
+    const todo = [];
+    const conflicts = [];
+    let have = 0;
+    for (const x of people) {
+      const username = `gchs${x.student_no}`;
+      if (seen.has(username)) {
+        conflicts.push(`${x.student_no} ${x.name} (${x.club_name}) / ${seen.get(username)}`);
+        continue;
+      }
+      seen.set(username, `${x.name} (${x.club_name})`);
+      if (existing.has(username) || existingPeople.has(`${x.student_no}|${x.name}`)) have++;
+      else todo.push({ ...x, username });
+    }
+    if (p.dry) return { people: people.length, existing: have, toCreate: todo.length, conflicts };
+
+    const batch = todo.slice(0, optInt(p.limit, { min: 1, max: 40, label: '개수' }) || 20);
+    let created = 0;
+    for (const t of batch) {
+      const rows = await sql`
+        insert into users (username, password_hash, name, student_no, role, club_id, must_change_password)
+        values (${t.username}, ${await hashPassword(t.username)}, ${t.name}, ${t.student_no}, 'student', ${t.club_id}, true)
+        on conflict (username) do nothing
+        returning id`;
+      created += rows.length;
+    }
+    if (created) await logActivity(ctx, '부원 계정 일괄 생성', `${created}개`);
+    return { created, remaining: todo.length - batch.length, conflicts };
   },
 
   async 'admin.userResetPassword'(p, ctx) {

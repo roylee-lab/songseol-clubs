@@ -288,10 +288,10 @@ function UserDialog({ user, clubs, onClose, onSaved }) {
             {Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
-        {f.role === 'leader' && (
-          <Field label="담당 동아리">
+        {f.role !== 'admin' && (
+          <Field label={f.role === 'leader' ? '담당 동아리' : '소속 동아리 (선택)'}>
             <select className="select" value={f.club_id} onChange={(e) => setF({ ...f, club_id: e.target.value })}>
-              <option value="">선택</option>
+              <option value="">{f.role === 'leader' ? '선택' : '없음'}</option>
               {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
@@ -299,6 +299,55 @@ function UserDialog({ user, clubs, onClose, onSaved }) {
         <Field label="학번 (선택)"><input className="input" maxLength={5} value={f.student_no} onChange={(e) => setF({ ...f, student_no: e.target.value })} /></Field>
       </div>
     </Dialog>
+  );
+}
+
+// 부원 명단으로 계정 일괄 생성 (아이디·비밀번호 = gchs+학번)
+function MemberAccounts({ onDone }) {
+  const { toast } = useApp();
+  const [info, setInfo] = useState(null);
+  const [progress, setProgress] = useState(null);
+  const [busy, run] = useAction();
+  const load = useCallback(() => rpc('admin.memberAccounts', { dry: true }).then(setInfo).catch(() => {}), []);
+  useEffect(() => { load(); }, [load]);
+  const create = async () => {
+    if (!confirm(`부원 계정 ${info.toCreate}개를 만듭니다.\n아이디와 임시 비밀번호는 모두 gchs+학번(예: gchs10726)입니다.`)) return;
+    let made = 0;
+    const ok = await run(async () => {
+      for (;;) {
+        const r = await rpc('admin.memberAccounts', { limit: 25 });
+        made += r.created;
+        setProgress({ made, remaining: r.remaining });
+        if (r.remaining <= 0 || r.created === 0) break;
+      }
+    });
+    if (made) toast(`부원 계정 ${made}개를 만들었습니다.`);
+    setProgress(null);
+    load();
+    onDone();
+    return ok;
+  };
+  return (
+    <div className="panel">
+      <div className="panel-head"><h3>부원 계정 일괄 생성</h3></div>
+      <div className="panel-body stack" style={{ gap: 12 }}>
+        <p className="small sub">
+          부원 명단에 있는 학생마다 계정을 만들고 소속 동아리를 지정합니다. 아이디와 임시 비밀번호는 모두 <b>gchs+학번</b>(예: gchs10726)입니다.
+          학생은 첫 로그인 때 이메일을 인증한 뒤 아이디와 비밀번호를 바꿔야 합니다.
+        </p>
+        {!info ? <p className="small muted">확인 중</p> : (
+          <>
+            <p className="small">명단 학생 {info.people}명 | 이미 계정 있음 {info.existing}명 | <b>새로 만들 계정 {info.toCreate}개</b></p>
+            {info.conflicts.length > 0 && (
+              <p className="note warn small">학번이 같은데 이름이 다른 학생 {info.conflicts.length}명은 만들지 않습니다. 명단을 확인하세요: {info.conflicts.join(', ')}</p>
+            )}
+            {progress && <p className="note small">만드는 중: {progress.made}개 완료, {progress.remaining}개 남음</p>}
+            <div><button className="btn primary" disabled={busy || !info.toCreate} onClick={create}>{info.toCreate ? `계정 ${info.toCreate}개 만들기` : '만들 계정 없음'}</button></div>
+            <p className="small muted">임시 비밀번호가 학번으로 짐작 가능하므로, 만든 뒤 바로 학생들에게 안내해 먼저 로그인하게 하세요. 아직 설정을 마치지 않은 계정은 아래 목록에 '임시 비밀번호'로 표시됩니다.</p>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -336,6 +385,7 @@ function AccountsTab({ clubs }) {
 
   return (
     <div className="stack" style={{ gap: 16 }}>
+      <MemberAccounts onDone={load} />
       <div className="panel">
         <div className="panel-head"><h3>계정 발급</h3></div>
         <div className="panel-body">
@@ -373,7 +423,7 @@ function AccountsTab({ clubs }) {
         {list.length === 0 ? <div className="empty">해당하는 계정이 없습니다.</div> : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>아이디</th><th>이름</th><th>권한</th><th>담당</th><th>이메일</th><th className="num">지원</th><th>최근 로그인</th><th /></tr></thead>
+              <thead><tr><th>아이디</th><th>이름</th><th>권한</th><th>소속·담당</th><th>이메일</th><th className="num">지원</th><th>최근 로그인</th><th /></tr></thead>
               <tbody>
                 {list.map((u) => (
                   <tr key={u.id}>

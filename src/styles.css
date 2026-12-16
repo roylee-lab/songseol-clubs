@@ -402,3 +402,10 @@ button.name { cursor: pointer; }
 .print-head { display: none; align-items: center; gap: 10px; margin-bottom: 12px; }
 .print-head .emblem { width: 28px; color: #000; }
 @media print { .print-head { display: flex !important; } .banner { display: none; } }
+
+/* 첫 로그인 계정 설정 단계 */
+.setup-steps { display: flex; gap: 8px; list-style: none; margin: 0 0 18px; padding: 0; counter-reset: st; }
+.setup-steps li { flex: 1; counter-increment: st; font-size: 13px; color: var(--text-3); padding-top: 8px; border-top: 3px solid var(--border-weak); }
+.setup-steps li::before { content: counter(st) '. '; }
+.setup-steps li.on { color: var(--primary); font-weight: 700; border-color: var(--primary); }
+.setup-steps li.done { color: var(--text-2); border-color: var(--primary-mid); }

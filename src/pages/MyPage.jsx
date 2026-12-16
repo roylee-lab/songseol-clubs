@@ -4,6 +4,7 @@ import { rpc } from '../api.js';
 import { useAction, useApp } from '../store.jsx';
 import { Emblem, Field, StatusTag } from '../components/ui.jsx';
 import { PasswordForm } from '../components/ChangePasswordModal.jsx';
+import EmailSection from '../components/EmailSection.jsx';
 import { fmtDate, ROLE_LABEL } from '../lib/format.js';
 
 function Application({ app, editable, onChanged }) {
@@ -57,64 +58,31 @@ function Application({ app, editable, onChanged }) {
   );
 }
 
-function EmailSection() {
-  const { me, settings, reload } = useApp();
+function UsernameForm() {
+  const { me, reload } = useApp();
   const [busy, run] = useAction();
-  const [addr, setAddr] = useState('');
-  const [sentTo, setSentTo] = useState(null);
-  const [code, setCode] = useState('');
-  const [changing, setChanging] = useState(false);
-  const verified = me.email && me.email_verified;
-
-  const send = async (e) => {
+  const [f, setF] = useState({ username: '', password: '' });
+  const submit = async (e) => {
     e.preventDefault();
-    const r = await run(() => rpc('email.sendCode', { email: addr }));
-    if (!r) return;
-    if (r.saved) { reload(); setAddr(''); setChanging(false); } else setSentTo(addr);
+    if (await run(() => rpc('auth.changeUsername', f), '아이디를 변경했습니다.')) { setF({ username: '', password: '' }); reload(); }
   };
-  const verify = async (e) => {
-    e.preventDefault();
-    if (await run(() => rpc('email.verify', { code }), '이메일을 등록했습니다.')) {
-      setSentTo(null); setCode(''); setAddr(''); setChanging(false);
-      reload();
-    }
-  };
-  const remove = async () => {
-    if (!confirm('등록한 이메일을 삭제하시겠습니까? 삭제하면 메일로 아이디·비밀번호를 찾을 수 없습니다.')) return;
-    if (await run(() => rpc('email.remove'), '이메일을 삭제했습니다.')) reload();
-  };
-
-  if (me.email && !changing && !sentTo) {
-    return (
-      <div className="row">
-        <span>{me.email}</span>
-        {verified ? <span className="tag green">인증됨</span> : <span className="tag amber">인증 전</span>}
-        <span className="grow" />
-        {!verified && settings.mail_enabled && <button className="btn sm primary" disabled={busy} onClick={async () => {
-          const r = await run(() => rpc('email.sendCode', { email: me.email }));
-          if (r?.sent) setSentTo(me.email);
-        }}>인증번호 받기</button>}
-        <button className="btn sm" onClick={() => setChanging(true)}>변경</button>
-        <button className="btn sm danger" onClick={remove} disabled={busy}>삭제</button>
-      </div>
-    );
-  }
-  return sentTo ? (
-    <form className="stack" onSubmit={verify} style={{ maxWidth: 420 }}>
-      <p className="small sub">{sentTo}로 발송한 6자리 인증번호를 입력하세요. (10분간 유효)</p>
-      <div className="row">
-        <input className="input grow" inputMode="numeric" maxLength={6} autoComplete="one-time-code" required value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" style={{ letterSpacing: '0.3em', fontSize: 18 }} />
-        <button className="btn primary" disabled={busy || code.length !== 6}>확인</button>
-      </div>
-      <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setSentTo(null)}>다른 주소 입력</button>
-    </form>
-  ) : (
-    <form className="row" onSubmit={send} style={{ maxWidth: 520 }}>
-      <input className="input grow" type="email" autoComplete="email" required value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="이메일 주소" />
-      <button className="btn primary" disabled={busy}>{settings.mail_enabled ? '인증번호 받기' : '저장'}</button>
-      {changing && <button type="button" className="btn" onClick={() => setChanging(false)}>취소</button>}
-    </form>
+  return (
+    <div className="stack" style={{ gap: 14 }}>
+      <p>현재 아이디: <b>{me.username}</b></p>
+      {!me.email_verified ? (
+        <p className="note small">이메일을 인증한 뒤 아이디를 변경할 수 있습니다.</p>
+      ) : (
+        <form className="stack" style={{ gap: 14 }} onSubmit={submit}>
+          <Field label="새 아이디" hint="영문 소문자·숫자·._- 4~30자">
+            <input className="input" autoComplete="username" required value={f.username} onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase() })} />
+          </Field>
+          <Field label="현재 비밀번호">
+            <input className="input" type="password" autoComplete="current-password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+          </Field>
+          <div><button className="btn primary" disabled={busy}>아이디 변경</button></div>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -125,7 +93,7 @@ export default function MyPage() {
     <div className="wrap narrow">
       <div className="page-head">
         <h1>내 정보</h1>
-        <p>{me.name} | {me.student_no || me.username} | {ROLE_LABEL[me.role]}{me.club_name ? ` (${me.club_name})` : ''}</p>
+        <p>{me.name} | {me.student_no || me.username} | {ROLE_LABEL[me.role]}{me.club_name ? ` | ${me.club_name}` : ''}</p>
       </div>
 
       {me.role === 'student' && (
@@ -155,6 +123,11 @@ export default function MyPage() {
           <p className="small muted">아이디 찾기와 비밀번호 재설정에 사용합니다.</p>
           <EmailSection />
         </div>
+      </div>
+
+      <div className="panel">
+        <div className="panel-head"><h2>아이디</h2></div>
+        <div className="panel-body" style={{ maxWidth: 440 }}><UsernameForm /></div>
       </div>
 
       <div className="panel">

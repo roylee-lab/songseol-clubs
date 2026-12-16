@@ -7,6 +7,7 @@ import {
 import { text, studentNo } from './validate.js';
 import { mailConfig } from './mailer.js';
 import { latestNotices } from './actions-board.js';
+import { logActivity } from './log.js';
 
 // ───────── 공통 조회 ─────────
 export async function getSettings(sql, { includeSecret = false } = {}) {
@@ -90,7 +91,11 @@ export const publicActions = {
   async 'auth.login'(p, { sql, req, res }) {
     const username = text(p.username, { max: 40, required: true, label: '아이디' });
     const password = String(p.password || '');
-    const [u] = await sql`select * from users where username = ${username}`;
+    let [u] = await sql`select * from users where username = ${username}`;
+    if (!u) {
+      const rows = await sql`select * from users where lower(username) = lower(${username}) limit 2`;
+      if (rows.length === 1) u = rows[0];
+    }
     if (!u) {
       await bcrypt.compare(password, dummyHash()); // 계정 존재 여부를 응답 시간으로 알 수 없게
       fail(401, '아이디(학번) 또는 비밀번호가 올바르지 않습니다.');
@@ -139,7 +144,8 @@ export const publicActions = {
 
   async 'auth.changePassword'(p, ctx) {
     const me = requireUser(ctx);
-    const [u] = await ctx.sql`select password_hash from users where id = ${me.id}`;
+    const [u] = await ctx.sql`select password_hash, must_change_password, email_verified_at from users where id = ${me.id}`;
+    if (u.must_change_password && mailConfig().configured && !u.email_verified_at) fail(403, '먼저 이메일을 인증하세요.');
     if (!(await checkPassword(String(p.current || ''), u.password_hash))) {
       fail(400, '현재 비밀번호가 올바르지 않습니다.');
     }
@@ -150,4 +156,58 @@ export const publicActions = {
       where id = ${me.id}`;
     return { ok: true };
   },
+
+  // 임시 계정 첫 로그인: 이메일 인증 → 아이디(선택)·비밀번호 변경
+  async 'auth.setupAccount'(p, ctx) {
+    const me = requireUser(ctx);
+    const [u] = await ctx.sql`select username, password_hash, must_change_password, email_verified_at from users where id = ${me.id}`;
+    if (!u.must_change_password) fail(400, '이미 계정 설정을 마쳤습니다.');
+    if (mailConfig().configured && !u.email_verified_at) fail(403, '먼저 이메일을 인증하세요.');
+    const wanted = String(p.username || '').trim();
+    const username = wanted && wanted.toLowerCase() !== u.username.toLowerCase()
+      ? await checkNewUsername(ctx.sql, wanted, me.id) : u.username;
+    validatePassword(p.next);
+    if (p.next.toLowerCase() === username.toLowerCase() || p.next.toLowerCase() === u.username.toLowerCase()) {
+      fail(400, '아이디와 같은 비밀번호는 쓸 수 없습니다.');
+    }
+    if (await checkPassword(p.next, u.password_hash)) fail(400, '임시 비밀번호와 다른 비밀번호를 입력하세요.');
+    await saveUsername(ctx.sql, me.id, username, { password_hash: await hashPassword(p.next), must_change_password: false });
+    if (username !== u.username) await logActivity(ctx, '아이디 변경', `${u.username} → ${username}`);
+    return { ok: true, username };
+  },
+
+  // 아이디 변경: 이메일 인증을 마친 계정만, 현재 비밀번호 확인
+  async 'auth.changeUsername'(p, ctx) {
+    const me = requireUser(ctx);
+    const [u] = await ctx.sql`select username, password_hash, email_verified_at from users where id = ${me.id}`;
+    if (!u.email_verified_at) fail(403, '이메일을 인증한 뒤 아이디를 변경할 수 있습니다.');
+    if (!(await checkPassword(String(p.password || ''), u.password_hash))) fail(400, '비밀번호가 올바르지 않습니다.');
+    const username = await checkNewUsername(ctx.sql, String(p.username || '').trim(), me.id);
+    if (username === u.username) fail(400, '현재 아이디와 같습니다.');
+    await saveUsername(ctx.sql, me.id, username);
+    await logActivity(ctx, '아이디 변경', `${u.username} → ${username}`);
+    return { ok: true, username };
+  },
 };
+
+// 새 아이디 규칙: 영문 소문자·숫자·._- 4~30자. 숫자만(학번 아이디)과 gchs+학번(임시 아이디)은 막음
+const RESERVED = new Set(['admin', 'administrator', 'root', 'system', 'manager', 'staff', 'support', 'gchs', 'chongmu', 'student', 'leader', 'test']);
+async function checkNewUsername(sql, raw, userId) {
+  const username = raw.toLowerCase();
+  if (!/^[a-z0-9_.-]{4,30}$/.test(username)) fail(400, '아이디는 영문 소문자·숫자·._- 4~30자로 입력하세요.');
+  if (/^\d+$/.test(username)) fail(400, '숫자로만 된 아이디는 쓸 수 없습니다. (학번 아이디와 겹치지 않도록)');
+  if (/^gchs\d{5}$/.test(username)) fail(400, "'gchs+학번' 형식은 임시 아이디 전용입니다.");
+  if (RESERVED.has(username)) fail(400, '사용할 수 없는 아이디입니다.');
+  const [taken] = await sql`select 1 from users where lower(username) = ${username} and id <> ${userId}`;
+  if (taken) fail(409, '이미 사용 중인 아이디입니다.');
+  return username;
+}
+
+async function saveUsername(sql, userId, username, extra = {}) {
+  try {
+    await sql`update users set ${sql({ username, ...extra })} where id = ${userId}`;
+  } catch (e) {
+    if (e.code === '23505') fail(409, '이미 사용 중인 아이디입니다.');
+    throw e;
+  }
+}
