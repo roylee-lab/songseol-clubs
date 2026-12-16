@@ -80,10 +80,16 @@ export const publicActions = {
     if (!/^[A-Za-z0-9_.-]{3,30}$/.test(username)) fail(400, '아이디는 영문·숫자 3~30자로 입력해 주세요.');
     const name = text(p.name, { max: 20, required: true, label: '이름' });
     validatePassword(p.password);
-    const [u] = await sql`
-      insert into users (username, password_hash, name, role)
-      values (${username}, ${await hashPassword(p.password)}, ${name}, 'admin')
-      returning id`;
+    let u;
+    try {
+      [u] = await sql`
+        insert into users (username, password_hash, name, role)
+        values (${username}, ${await hashPassword(p.password)}, ${name}, 'admin')
+        returning id`;
+    } catch (e) {
+      if (e.code === '23505') fail(409, '이미 있는 아이디입니다.');
+      throw e;
+    }
     await setSession(req, res, u.id);
     return { ok: true };
   },
@@ -112,7 +118,7 @@ export const publicActions = {
       fail(401, '아이디(학번) 또는 비밀번호가 올바르지 않습니다.');
     }
     await sql`update users set failed_logins = 0, locked_until = null, last_login_at = now() where id = ${u.id}`;
-    await setSession(req, res, u.id);
+    await setSession(req, res, u.id, u.session_version);
     return { ok: true };
   },
 
@@ -151,9 +157,11 @@ export const publicActions = {
     }
     validatePassword(p.next);
     if (p.next === p.current) fail(400, '새 비밀번호가 현재 비밀번호와 같습니다.');
-    await ctx.sql`
-      update users set password_hash = ${await hashPassword(p.next)}, must_change_password = false
-      where id = ${me.id}`;
+    const [{ session_version: sv }] = await ctx.sql`
+      update users set password_hash = ${await hashPassword(p.next)}, must_change_password = false,
+             session_version = session_version + 1
+      where id = ${me.id} returning session_version`;
+    await setSession(ctx.req, ctx.res, me.id, sv); // 지금 기기는 로그인 유지, 다른 기기는 로그아웃
     return { ok: true };
   },
 
@@ -172,6 +180,9 @@ export const publicActions = {
     }
     if (await checkPassword(p.next, u.password_hash)) fail(400, '임시 비밀번호와 다른 비밀번호를 입력하세요.');
     await saveUsername(ctx.sql, me.id, username, { password_hash: await hashPassword(p.next), must_change_password: false });
+    const [{ session_version: sv }] = await ctx.sql`
+      update users set session_version = session_version + 1 where id = ${me.id} returning session_version`;
+    await setSession(ctx.req, ctx.res, me.id, sv);
     if (username !== u.username) await logActivity(ctx, '아이디 변경', `${u.username} → ${username}`);
     return { ok: true, username };
   },

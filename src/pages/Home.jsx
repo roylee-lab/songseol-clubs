@@ -117,18 +117,19 @@ function MyBox() {
       </div>
     );
   }
-  if (me.role !== 'student') {
-    return (
-      <div className="panel">
-        <div className="panel-body stack">
-          <p className="small sub">{me.role === 'admin' ? '총무부 계정' : `${me.club_name || ''} 부장 계정`}으로 로그인했습니다.</p>
-          <Link to={me.role === 'admin' ? '/admin' : '/manage'} className="btn primary">{me.role === 'admin' ? '총무부 관리' : '동아리 관리'}</Link>
-        </div>
+  const shortcut = me.role !== 'student' && (
+    <div className="panel">
+      <div className="panel-body stack">
+        <p className="small sub">{me.role === 'admin' ? '총무부' : `${me.club_name || ''} 부장`} 권한이 있는 계정입니다.</p>
+        <Link to={me.role === 'admin' ? '/admin' : '/manage'} className="btn primary">{me.role === 'admin' ? '총무부 관리' : '동아리 관리'}</Link>
       </div>
-    );
-  }
+    </div>
+  );
+  if (!me.student_no) return shortcut;
   const apps = myApps?.applications || [];
   return (
+    <>
+    {shortcut}
     <div className="panel">
       <div className="panel-head"><h3>내 지원</h3><span className="small muted">{apps.length} / {settings.max_applications}</span></div>
       {apps.length ? (
@@ -139,6 +140,7 @@ function MyBox() {
         </ul>
       ) : <p className="empty" style={{ padding: '22px 18px' }}>지원한 동아리가 없습니다.</p>}
     </div>
+    </>
   );
 }
 

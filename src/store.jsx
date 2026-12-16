@@ -19,7 +19,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const reloadMyApps = useCallback(async (me) => {
-    if (!me || me.role !== 'student') return setMyApps(null);
+    if (!me || !me.student_no || me.must_change_password) return setMyApps(null);
     try {
       setMyApps(await rpc('apps.mine'));
     } catch {

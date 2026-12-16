@@ -409,3 +409,11 @@ button.name { cursor: pointer; }
 .setup-steps li::before { content: counter(st) '. '; }
 .setup-steps li.on { color: var(--primary); font-weight: 700; border-color: var(--primary); }
 .setup-steps li.done { color: var(--text-2); border-color: var(--primary-mid); }
+.role-select { width: auto; min-width: 112px; }
+
+/* 좁은 화면에서 덜 중요한 열 숨기기 */
+.show-sm { display: none; }
+@media (max-width: 640px) {
+  .hide-sm { display: none; }
+  .show-sm { display: inline-flex; }
+}

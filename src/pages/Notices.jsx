@@ -53,13 +53,13 @@ export function NoticeList() {
           {!data ? <Loading /> : data.items.length === 0 ? <div className="empty"><Emblem />등록된 공지가 없습니다.</div> : (
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th style={{ width: 60 }}>구분</th><th>제목</th><th style={{ width: 120 }}>작성</th><th style={{ width: 100 }}>날짜</th></tr></thead>
+                <thead><tr><th style={{ width: 60 }} className="hide-sm">구분</th><th>제목</th><th style={{ width: 120 }} className="hide-sm">작성</th><th style={{ width: 100 }}>날짜</th></tr></thead>
                 <tbody>
                   {data.items.map((n) => (
                     <tr key={n.id}>
-                      <td>{n.pinned ? <span className="tag solid">공지</span> : <span className="small muted">일반</span>}</td>
-                      <td><Link to={`/notices/${n.id}`} className="strong">{n.title}</Link></td>
-                      <td className="small sub nowrap">{n.author_name}</td>
+                      <td className="hide-sm">{n.pinned ? <span className="tag solid">공지</span> : <span className="small muted">일반</span>}</td>
+                      <td>{n.pinned && <span className="tag solid show-sm" style={{ marginRight: 6 }}>공지</span>}<Link to={`/notices/${n.id}`} className="strong">{n.title}</Link></td>
+                      <td className="small sub nowrap hide-sm">{n.author_name}</td>
                       <td className="small muted nowrap">{fullDate(n.created_at)}</td>
                     </tr>
                   ))}

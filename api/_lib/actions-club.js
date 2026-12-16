@@ -39,8 +39,10 @@ export const clubActions = {
   async 'apps.apply'(p, ctx) {
     const me = requireUser(ctx);
     const { sql } = ctx;
-    if (me.role !== 'student') fail(403, '학생 계정으로만 지원할 수 있습니다.');
+    // 권한 단계와 관계없이 학번이 있는 계정은 지원 가능 (부장은 자기 동아리 제외)
+    if (!me.student_no) fail(403, '학번이 등록된 계정만 지원할 수 있습니다. 총무부에 학번 등록을 요청하세요.');
     const clubId = id(p.club_id, '동아리');
+    if (me.role === 'leader' && me.club_id === clubId) fail(400, '담당 동아리에는 지원할 수 없습니다.');
     const s = await getSettings(sql);
     if (!s.recruit_active) fail(400, '모집 기간이 아닙니다.');
     const club = await getClub(sql, clubId);
@@ -72,7 +74,8 @@ export const clubActions = {
     if (!s.recruit_active) fail(400, '모집 기간이 끝나 수정할 수 없습니다.');
     const [a] = await sql`select * from applications where id = ${appId} and user_id = ${me.id}`;
     if (!a) fail(404, '지원서를 찾을 수 없습니다.');
-    if (a.status !== 'pending') fail(400, '이미 심사가 끝난 지원서입니다.');
+    // 결과 발표 전에는 심사 결과를 드러내지 않도록 모두 '심사 중'처럼 처리
+    if (s.results_public && a.status !== 'pending') fail(400, '이미 심사가 끝난 지원서입니다.');
     const club = await getClub(sql, a.club_id);
     const motivation = text(p.motivation, { max: 1000, required: true, label: '지원 동기' });
     if (motivation.length < 10) fail(400, '지원 동기를 10자 이상 입력해 주세요.');
@@ -88,7 +91,8 @@ export const clubActions = {
     const s = await getSettings(sql);
     if (!s.recruit_active) fail(400, '모집 기간이 끝나 취소할 수 없습니다. 총무부에 문의해 주세요.');
     const rows = await sql`
-      delete from applications where id = ${appId} and user_id = ${me.id} and status = 'pending'
+      delete from applications
+      where id = ${appId} and user_id = ${me.id} and (status = 'pending' or ${!s.results_public})
       returning id`;
     if (!rows.length) fail(400, '취소할 수 없는 지원서입니다.');
     return { ok: true };
@@ -301,6 +305,11 @@ export const clubActions = {
       on conflict (club_id, student_no) do nothing
       returning id`;
     if (rows.length) await logActivity(ctx, '합격자 부원 등록', `${rows.length}명`, clubId);
-    return { added: rows.length };
+    // 학번은 같은데 이름이 다른 학생이 이미 명단에 있으면 등록되지 않음 → 알려줌
+    const blocked = await ctx.sql`
+      select a.student_no, a.name, m.name as existing
+      from applications a join members m on m.club_id = a.club_id and m.student_no = a.student_no and m.name <> a.name
+      where a.club_id = ${clubId} and a.status = 'accepted'`;
+    return { added: rows.length, blocked: blocked.map((b) => `${b.student_no} ${b.name} (명단의 ${b.existing}와 학번 겹침)`) };
   },
 };

@@ -12,6 +12,12 @@ import { boardActions } from './_lib/actions-board.js';
 
 const actions = { ...publicActions, ...clubActions, ...adminActions, ...emailActions, ...boardActions };
 
+// 임시 비밀번호 계정이 계정 설정 전에 쓸 수 있는 요청
+const SETUP_ALLOWED = new Set([
+  'bootstrap', 'auth.logout', 'auth.setupAccount', 'auth.changePassword',
+  'email.sendCode', 'email.verify', 'email.remove', 'notices.list', 'notices.get',
+]);
+
 export default async function handler(req, res) {
   try {
     if (req.method !== 'POST') throw new HttpError(405, 'POST 요청만 받습니다.');
@@ -23,6 +29,9 @@ export default async function handler(req, res) {
     await ensureSchema(sql);
     await loadSecret(sql);
     const user = await loadUser(req, sql);
+    if (user?.must_change_password && !SETUP_ALLOWED.has(body.action)) {
+      throw new HttpError(403, '먼저 계정 설정(이메일 인증, 비밀번호 변경)을 마치세요.');
+    }
     const data = await fn(body.params || {}, { sql, user, req, res });
     sendJson(res, 200, { data });
   } catch (e) {

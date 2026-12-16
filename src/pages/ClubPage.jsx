@@ -56,7 +56,8 @@ function ApplyBox({ club, onWrite }) {
       </div>
     );
   }
-  if (me.role !== 'student') return <p className="note">학생 계정으로만 지원할 수 있습니다.</p>;
+  if (!me.student_no) return <p className="note">학번이 등록된 계정만 지원할 수 있습니다.</p>;
+  if (me.role === 'leader' && me.club_id === club.id) return <p className="note">담당 동아리에는 지원할 수 없습니다.</p>;
   if (isMember) return <p className="note">이미 이 동아리 부원입니다.</p>;
   if (mine) {
     return (

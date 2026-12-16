@@ -96,7 +96,7 @@ export default function MyPage() {
         <p>{me.name} | {me.student_no || me.username} | {ROLE_LABEL[me.role]}{me.club_name ? ` | ${me.club_name}` : ''}</p>
       </div>
 
-      {me.role === 'student' && (
+      {me.student_no && (
         <div className="panel">
           <div className="panel-head">
             <h2>지원 현황</h2>

@@ -55,8 +55,8 @@ function isHttps(req) {
   return req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL === '1';
 }
 
-export async function setSession(req, res, userId) {
-  const token = await new SignJWT({ uid: userId })
+export async function setSession(req, res, userId, version = 0) {
+  const token = await new SignJWT({ uid: userId, sv: version })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(`${MAX_AGE}s`)
@@ -84,16 +84,21 @@ export async function loadUser(req, sql) {
   }
   const [user] = await sql`
     select u.id, u.username, u.name, u.student_no, u.role, u.club_id, u.must_change_password,
-           u.email, u.email_verified_at, c.name as club_name
+           u.email, u.email_verified_at, u.session_version, c.name as club_name
     from users u left join clubs c on c.id = u.club_id
     where u.id = ${payload.uid}`;
-  return user || null;
+  // 비밀번호가 바뀐 뒤에는 이전에 발급된 로그인은 무효
+  if (!user || (payload.sv ?? 0) !== user.session_version) return null;
+  return user;
 }
 
 export function requireUser(ctx) {
   if (!ctx.user) fail(401, '로그인이 필요합니다.');
   return ctx.user;
 }
+
+// 권한 단계: 일반(student) < 동아리 부장(leader) < 총무부(admin). 위 단계는 아래 단계 권한을 모두 가짐
+export const ROLE_RANK = { student: 1, leader: 2, admin: 3 };
 
 export function requireAdmin(ctx) {
   const u = requireUser(ctx);

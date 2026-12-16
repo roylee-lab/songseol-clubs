@@ -64,7 +64,7 @@ export default function Recruit() {
                   <div><dt>결과 발표</dt><dd>{s.results_public ? '공개됨' : '발표 전'}</dd></div>
                 </dl>
                 {!me && <Link to="/signup" className="btn primary block">회원가입</Link>}
-                {me?.role === 'student' && <Link to="/me" className="btn block">내 지원 현황</Link>}
+                {me?.student_no && <Link to="/me" className="btn block">내 지원 현황</Link>}
               </div>
             </div>
           </aside>

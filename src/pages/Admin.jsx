@@ -6,7 +6,7 @@ import { Dialog, Emblem, Field, Icon, IssuedDialog, Loading, Thumb, Toggle } fro
 import { Applicant, PrintHead } from './ClubManager.jsx';
 import { NoticeEditor } from './Notices.jsx';
 import { Banner } from './Home.jsx';
-import { fmtDate, koSort, recruitPeriod, ROLE_LABEL, STATUS_LABEL } from '../lib/format.js';
+import { fmtDate, koSort, recruitPeriod, ROLE_LABEL, ROLE_ORDER, STATUS_LABEL } from '../lib/format.js';
 import { exportAll, parseRosterFile } from '../lib/excel.js';
 
 const TABS = [['', '현황'], ['clubs', '동아리'], ['accounts', '계정'], ['notices', '공지'], ['settings', '모집·메일'], ['data', '엑셀'], ['logs', '변경 기록']];
@@ -86,7 +86,7 @@ function Overview({ ov, d, reload }) {
           <div><dt>{settings.cohort_label} 지원서</dt><dd>{d.apps.length}<small>{applicants}명</small></dd></div>
           <div><dt>심사 대기</dt><dd>{count('pending')}</dd></div>
           <div><dt>합격</dt><dd>{count('accepted')}</dd></div>
-          <div><dt>가입 학생</dt><dd>{ov.counts.students}</dd></div>
+          <div><dt>일반 계정</dt><dd>{ov.counts.students}</dd></div>
         </dl>
       </div>
 
@@ -272,10 +272,25 @@ function ClubsTab({ d, reload }) {
 }
 
 // ───────── 계정 ─────────
-function UserDialog({ user, clubs, onClose, onSaved }) {
-  const [f, setF] = useState({ id: user.id, name: user.name, role: user.role, club_id: user.club_id || '', student_no: user.student_no || '' });
+const ROLE_HELP = {
+  student: '동아리 지원, 내 지원 현황',
+  leader: '일반 권한 + 담당 동아리의 부원·지원자·소개 관리',
+  admin: '동아리 부장 권한 + 모든 동아리, 계정, 모집 설정 관리',
+};
+
+// 권한을 올릴 때 확인 문구
+function confirmRole(user, role) {
+  if (role === user.role) return true;
+  if (role === 'admin') return confirm(`${user.name}(${user.username})에게 총무부 권한을 줍니다.\n모든 동아리와 계정, 모집 설정을 관리할 수 있게 됩니다. 계속하시겠습니까?`);
+  if (user.role === 'admin') return confirm(`${user.name}(${user.username})의 총무부 권한을 해제하시겠습니까?`);
+  return true;
+}
+
+function UserDialog({ user, clubs, initialRole, onClose, onSaved }) {
+  const [f, setF] = useState({ id: user.id, name: user.name, role: initialRole || user.role, club_id: user.club_id || '', student_no: user.student_no || '' });
   const [busy, run] = useAction();
   const save = async () => {
+    if (!confirmRole(user, f.role)) return;
     if (await run(() => rpc('admin.userUpdate', f), '저장했습니다.')) { onSaved(); onClose(); }
   };
   return (
@@ -283,19 +298,17 @@ function UserDialog({ user, clubs, onClose, onSaved }) {
       footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn primary" disabled={busy} onClick={save}>저장</button></>}>
       <div className="stack" style={{ gap: 14 }}>
         <Field label="이름"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="권한">
+        <Field label="권한" hint={ROLE_HELP[f.role]}>
           <select className="select" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-            {Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {ROLE_ORDER.map((k) => <option key={k} value={k}>{ROLE_LABEL[k]}</option>)}
           </select>
         </Field>
-        {f.role !== 'admin' && (
-          <Field label={f.role === 'leader' ? '담당 동아리' : '소속 동아리 (선택)'}>
-            <select className="select" value={f.club_id} onChange={(e) => setF({ ...f, club_id: e.target.value })}>
-              <option value="">{f.role === 'leader' ? '선택' : '없음'}</option>
-              {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </Field>
-        )}
+        <Field label={f.role === 'leader' ? '담당 동아리' : '소속 동아리 (선택)'}>
+          <select className="select" value={f.club_id} onChange={(e) => setF({ ...f, club_id: e.target.value })}>
+            <option value="">{f.role === 'leader' ? '선택' : '없음'}</option>
+            {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </Field>
         <Field label="학번 (선택)"><input className="input" maxLength={5} value={f.student_no} onChange={(e) => setF({ ...f, student_no: e.target.value })} /></Field>
       </div>
     </Dialog>
@@ -373,6 +386,14 @@ function AccountsTab({ clubs }) {
     const r = await run(() => rpc('admin.userResetPassword', { id: u.id }));
     if (r) { setIssued(r); load(); }
   };
+  const [roleEdit, setRoleEdit] = useState(null);
+  // 표에서 권한 바로 바꾸기. 부장으로 올릴 때 담당 동아리가 없으면 동아리를 고르는 창을 띄움
+  const changeRole = async (u, role) => {
+    if (role === 'leader' && !u.club_id) { setRoleEdit({ user: u, role }); return; }
+    if (!confirmRole(u, role)) return;
+    const payload = { id: u.id, name: u.name, role, club_id: u.club_id || '', student_no: u.student_no || '' };
+    if (await run(() => rpc('admin.userUpdate', payload), `${u.name}: ${ROLE_LABEL[role]} 권한으로 변경했습니다.`)) load();
+  };
   const remove = async (u) => {
     if (!confirm(`${u.name}(${u.username}) 계정을 삭제하시겠습니까?${u.app_count ? `\n이 학생의 지원서 ${u.app_count}건도 삭제됩니다.` : ''}`)) return;
     if (await run(() => rpc('admin.userDelete', { id: u.id }), '계정을 삭제했습니다.')) load();
@@ -391,30 +412,26 @@ function AccountsTab({ clubs }) {
         <div className="panel-body">
           <form className="addbar" onSubmit={create}>
             <select className="select sm" style={{ width: 120 }} value={f.role} aria-label="권한" onChange={(e) => setF({ ...f, role: e.target.value })}>
-              <option value="leader">동아리 부장</option>
-              <option value="admin">총무부</option>
-              <option value="student">학생</option>
+              {ROLE_ORDER.map((k) => <option key={k} value={k}>{ROLE_LABEL[k]}</option>)}
             </select>
             {f.role !== 'student' && <input className="input sm" style={{ width: 130 }} placeholder="아이디 (영문)" required aria-label="아이디" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />}
             <input className="input sm" style={{ width: 110 }} placeholder="이름" required aria-label="이름" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
             <input className="input sm" style={{ width: 90 }} placeholder="학번" required={f.role === 'student'} maxLength={5} aria-label="학번"
               value={f.student_no} onChange={(e) => setF({ ...f, student_no: e.target.value.replace(/\D/g, '') })} />
-            {f.role === 'leader' && (
-              <select className="select sm" style={{ width: 140 }} required value={f.club_id} aria-label="담당 동아리" onChange={(e) => setF({ ...f, club_id: e.target.value })}>
-                <option value="">담당 동아리</option>
-                {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            )}
+            <select className="select sm" style={{ width: 140 }} required={f.role === 'leader'} value={f.club_id} aria-label={f.role === 'leader' ? '담당 동아리' : '소속 동아리'} onChange={(e) => setF({ ...f, club_id: e.target.value })}>
+              <option value="">{f.role === 'leader' ? '담당 동아리' : '소속 동아리 (선택)'}</option>
+              {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
             <button className="btn sm primary" disabled={busy}>발급</button>
           </form>
-          <p className="small muted" style={{ marginTop: 8 }}>임시 비밀번호가 발급되며, 첫 로그인 때 비밀번호를 변경하게 됩니다.</p>
+          <p className="small muted" style={{ marginTop: 8 }}>임시 비밀번호가 발급되며, 첫 로그인 때 이메일을 인증하고 비밀번호를 변경하게 됩니다. 일반 계정의 아이디는 학번입니다.</p>
         </div>
       </div>
 
       <div className="panel">
         <div className="panel-head">
           <div className="segtabs">
-            {[['all', '전체', users.length], ['admin', '총무부', n('admin')], ['leader', '부장', n('leader')], ['student', '학생', n('student')]].map(([k, l, c]) => (
+            {[['all', '전체', users.length], ['student', '일반', n('student')], ['leader', '동아리 부장', n('leader')], ['admin', '총무부', n('admin')]].map(([k, l, c]) => (
               <button key={k} className={role === k ? 'on' : ''} onClick={() => setRole(k)}>{l}<span className="n">{c}</span></button>
             ))}
           </div>
@@ -429,10 +446,16 @@ function AccountsTab({ clubs }) {
                   <tr key={u.id}>
                     <td className="nowrap"><span className="strong">{u.username}</span>{u.locked && <span className="tag red" style={{ marginLeft: 6 }}>잠김</span>}</td>
                     <td className="nowrap">{u.name}{u.id === me.id && <span className="small muted"> (본인)</span>}</td>
-                    <td className="small">{ROLE_LABEL[u.role]}</td>
+                    <td>
+                      <select className="select sm role-select" value={u.role} aria-label={`${u.username} 권한`}
+                        disabled={u.id === me.id} title={u.id === me.id ? '자기 권한은 바꿀 수 없습니다' : ROLE_HELP[u.role]}
+                        onChange={(e) => changeRole(u, e.target.value)}>
+                        {ROLE_ORDER.map((k) => <option key={k} value={k}>{ROLE_LABEL[k]}</option>)}
+                      </select>
+                    </td>
                     <td className="small">{u.club_name || ''}</td>
                     <td className="small">{u.email ? <>{u.email}{!u.email_verified_at && <span className="muted"> (미인증)</span>}</> : <span className="muted">-</span>}</td>
-                    <td className="num">{u.role === 'student' ? u.app_count : ''}</td>
+                    <td className="num">{u.app_count || ''}</td>
                     <td className="small muted nowrap">{u.last_login_at ? fmtDate(u.last_login_at, true) : '-'}{u.must_change_password && <span className="tag amber" style={{ marginLeft: 6 }}>임시 비밀번호</span>}</td>
                     <td className="nowrap" style={{ textAlign: 'right' }}>
                       <button className="icon-btn" aria-label={`${u.username} 수정`} title="수정" onClick={() => setEditing(u)}><Icon name="edit" size={16} /></button>
@@ -447,6 +470,7 @@ function AccountsTab({ clubs }) {
         )}
       </div>
       {editing && <UserDialog user={editing} clubs={clubs} onClose={() => setEditing(null)} onSaved={load} />}
+      {roleEdit && <UserDialog user={roleEdit.user} initialRole={roleEdit.role} clubs={clubs} onClose={() => setRoleEdit(null)} onSaved={load} />}
       <IssuedDialog issued={issued} onClose={() => setIssued(null)} />
     </div>
   );
@@ -471,13 +495,13 @@ function NoticesTab() {
       {!data ? <Loading /> : data.items.length === 0 ? <div className="empty"><Emblem />등록된 공지가 없습니다.</div> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>제목</th><th>작성</th><th>날짜</th><th /></tr></thead>
+            <thead><tr><th>제목</th><th className="hide-sm">작성</th><th className="hide-sm">날짜</th><th /></tr></thead>
             <tbody>
               {data.items.map((n) => (
                 <tr key={n.id}>
                   <td>{n.pinned && <span className="tag solid" style={{ marginRight: 6 }}>고정</span>}<Link to={`/notices/${n.id}`} className="strong">{n.title}</Link></td>
-                  <td className="small sub nowrap">{n.author_name}</td>
-                  <td className="small muted nowrap">{fmtDate(n.created_at)}</td>
+                  <td className="small sub nowrap hide-sm">{n.author_name}</td>
+                  <td className="small muted nowrap hide-sm">{fmtDate(n.created_at)}</td>
                   <td className="nowrap" style={{ textAlign: 'right' }}>
                     <button className="btn sm" onClick={() => open(n.id)}>수정</button>{' '}
                     <button className="btn sm danger" disabled={busy} onClick={() => remove(n)}>삭제</button>

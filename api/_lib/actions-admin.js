@@ -83,7 +83,8 @@ export const adminActions = {
     } else {
       checkUsername(username);
     }
-    const clubId = role === 'leader' ? id(p.club_id, '담당 동아리') : null;
+    // 부장은 담당 동아리 필수, 일반·총무부는 소속 동아리 선택
+    const clubId = role === 'leader' ? id(p.club_id, '담당 동아리') : p.club_id ? id(p.club_id, '소속 동아리') : null;
     const password = tempPassword();
     try {
       const [u] = await ctx.sql`
@@ -102,15 +103,19 @@ export const adminActions = {
     const me = requireAdmin(ctx);
     const userId = id(p.id);
     const role = oneOf(p.role, ROLES, '권한');
-    if (userId === me.id && role !== 'admin') fail(400, '자기 계정의 관리자 권한은 해제할 수 없습니다.');
+    if (userId === me.id && role !== 'admin') fail(400, '자기 계정의 총무부 권한은 해제할 수 없습니다.');
+    const [before] = await ctx.sql`select username, role from users where id = ${userId}`;
+    if (!before) fail(404, '계정을 찾을 수 없습니다.');
     const patch = {
       name: text(p.name, { max: 20, required: true, label: '이름' }),
       role,
-      club_id: role === 'leader' ? id(p.club_id, '담당 동아리') : role === 'student' && p.club_id ? id(p.club_id, '소속 동아리') : null,
+      club_id: role === 'leader' ? id(p.club_id, '담당 동아리') : p.club_id ? id(p.club_id, '소속 동아리') : null,
       student_no: p.student_no ? studentNo(p.student_no) : null,
     };
     await ctx.sql`update users set ${ctx.sql(patch)} where id = ${userId}`;
-    await logActivity(ctx, '계정 수정', `${patch.name} → ${role}`, patch.club_id);
+    const L = { admin: '총무부', leader: '동아리 부장', student: '일반' };
+    const what = before.role !== role ? `권한 ${L[before.role]} → ${L[role]}` : '정보 수정';
+    await logActivity(ctx, '계정 수정', `${before.username} (${patch.name}): ${what}`, patch.club_id);
     return { ok: true };
   },
 
@@ -163,7 +168,7 @@ export const adminActions = {
     const password = tempPassword();
     const rows = await ctx.sql`
       update users set password_hash = ${await hashPassword(password)}, must_change_password = true,
-             failed_logins = 0, locked_until = null
+             failed_logins = 0, locked_until = null, session_version = session_version + 1
       where id = ${userId} returning username`;
     if (!rows.length) fail(404, '계정을 찾을 수 없습니다.');
     await logActivity(ctx, '비밀번호 초기화', rows[0].username);

@@ -6,7 +6,7 @@ import { sendMail, mailConfig, esc } from './mailer.js';
 import { text } from './validate.js';
 
 const sha = (v) => createHash('sha256').update(String(v)).digest('hex');
-const ROLE = { admin: '총무부', leader: '동아리 부장', student: '학생' };
+const ROLE = { admin: '총무부', leader: '동아리 부장', student: '일반' };
 
 function email(value) {
   const v = text(value, { max: 120, required: true, label: '이메일' }).toLowerCase();
@@ -123,7 +123,7 @@ export const emailActions = {
     await checkRate(sql, addr, 'reset', 3);
     const [u] = await sql`
       select id, name from users
-      where username = ${username} and lower(email) = ${addr} and email_verified_at is not null`;
+      where lower(username) = lower(${username}) and lower(email) = ${addr} and email_verified_at is not null`;
     const token = randomBytes(32).toString('base64url');
     await sql`
       insert into email_codes (user_id, purpose, email, code_hash, expires_at, used_at)
@@ -157,7 +157,8 @@ export const emailActions = {
     await sql.begin(async (tx) => {
       await tx`update email_codes set used_at = now() where user_id = ${row.user_id} and purpose = 'reset' and used_at is null`;
       await tx`
-        update users set password_hash = ${hash}, must_change_password = false, failed_logins = 0, locked_until = null
+        update users set password_hash = ${hash}, must_change_password = false, failed_logins = 0, locked_until = null,
+               session_version = session_version + 1
         where id = ${row.user_id}`;
     });
     return { ok: true };

@@ -84,7 +84,11 @@ function ApplicantsTab({ data, isAdmin, reload }) {
   const enroll = async () => {
     if (!confirm(`합격자 ${toEnroll}명을 부원 명단에 등록하시겠습니까?`)) return;
     const r = await run(() => rpc('apps.enroll', { club_id: data.club.id }));
-    if (r) { toast(`${r.added}명을 부원으로 등록했습니다.`); reload(); }
+    if (r) {
+      toast(`${r.added}명을 부원으로 등록했습니다.`);
+      if (r.blocked?.length) alert(`학번이 같은 다른 학생이 이미 명단에 있어 등록하지 못했습니다.\n부원 명단에서 직접 확인해 주세요.\n\n${r.blocked.join('\n')}`);
+      reload();
+    }
   };
 
   return (
@@ -206,12 +210,12 @@ function MembersTab({ data, isAdmin, reload }) {
         {list.length === 0 ? <div className="empty"><Emblem />등록된 부원이 없습니다.</div> : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th style={{ width: 50 }}>번호</th><th>학번</th><th>이름</th><th>직책</th><th>메모</th>{isAdmin && <th className="no-print">다른 동아리</th>}<th className="no-print" /></tr></thead>
+              <thead><tr><th style={{ width: 50 }} className="hide-sm">번호</th><th>학번</th><th>이름</th><th>직책</th><th>메모</th>{isAdmin && <th className="no-print">다른 동아리</th>}<th className="no-print" /></tr></thead>
               <tbody>
                 {list.map((m, i) => (
                   <tr key={m.id}>
-                    <td className="muted num">{i + 1}</td>
-                    <td className="num">{m.student_no}</td>
+                    <td className="muted num hide-sm">{i + 1}</td>
+                    <td className="num nowrap">{m.student_no}</td>
                     <td className="strong nowrap">{m.name}</td>
                     <td>
                       <select className="select sm" style={{ width: 76 }} value={m.role} aria-label={`${m.name} 직책`} onChange={(e) => changeRole(m, e.target.value)}>
@@ -393,7 +397,7 @@ function LeadersTab({ data, reload }) {
             <tbody>
               {data.leaders.map((u) => (
                 <tr key={u.id}>
-                  <td className="strong">{u.username}</td>
+                  <td className="strong nowrap">{u.username}</td>
                   <td>{u.name}</td>
                   <td className="small muted">{u.last_login_at ? fmtDate(u.last_login_at, true) : '없음'}</td>
                   <td style={{ textAlign: 'right' }}><button className="btn sm" onClick={() => reset(u)}>비밀번호 초기화</button></td>

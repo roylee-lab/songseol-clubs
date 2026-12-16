@@ -1,5 +1,7 @@
 export const STATUS_LABEL = { pending: '심사 중', accepted: '합격', rejected: '불합격' };
-export const ROLE_LABEL = { admin: '총무부', leader: '동아리 부장', student: '학생' };
+export const ROLE_LABEL = { admin: '총무부', leader: '동아리 부장', student: '일반' };
+// 권한 단계: 오른쪽으로 갈수록 크고, 아래 단계 권한을 모두 가짐
+export const ROLE_ORDER = ['student', 'leader', 'admin'];
 
 export function fmtDate(value, withTime = false) {
   if (!value) return '';
